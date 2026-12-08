@@ -215,8 +215,16 @@ static void run_lamp_test(void)
     /* A chirp at the end confirms the buzzer in the same pass. */
     buzzer_pattern_chirp();
 
-    const uint32_t buckets[7] = CFG_TIMING_BUCKETS_US;
-    timing_init(buckets, CFG_DEADLINE_MISS_US);
+    /*
+     * Throw away the measurements this diagnostic just polluted.
+     *
+     * timing_request_reset(), NOT timing_init(): re-initialising would also
+     * wipe the `load` label, so a stats line captured after running a lamp
+     * test while the hog was on would have claimed load:false. That label is
+     * the entire point of the load test -- a timing capture that does not say
+     * whether the hog was running proves nothing.
+     */
+    timing_request_reset();
 }
 
 /* ------------------------------------------------------------- pin_dump   */

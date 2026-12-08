@@ -15,6 +15,7 @@
 
 #include "buzzer.h"
 
+#include "driver/gpio.h"
 #include "driver/ledc.h"
 #include "esp_log.h"
 
@@ -57,8 +58,32 @@ void buzzer_init(int pin, uint32_t freq_hz, int ledc_timer, int ledc_channel)
     };
     ESP_ERROR_CHECK(ledc_channel_config(&chan));
 
+    /*
+     * Disable the pad's internal pull-up and pull-down AFTER the LEDC driver
+     * has taken the pin.
+     *
+     * This is not belt-and-braces, it is a real fault we hit on the bench:
+     * pin_dump showed GPIO15 sitting with Pullup: 1. GPIO15 is MTDO, a
+     * strapping pin, and the ESP32 enables a pull-up on it at reset. The LEDC
+     * driver routes the pad and sets its function but does not touch the
+     * pulls, and unlike the lamp pins this one never goes through
+     * gpio_config() -- which is where every other pin on this board gets its
+     * pulls explicitly turned off. So the reset-default pull-up survived.
+     *
+     * A ~45k internal pull-up sources on the order of 70 uA. That is nowhere
+     * near enough to drive a buzzer or light an LED properly, but it is
+     * easily enough to make an LED glow faintly in a dim room, and on a
+     * passive buzzer it holds one terminal up while the driver is idle.
+     *
+     * Order matters: doing this before ledc_channel_config() would not work,
+     * because taking the pad resets its configuration.
+     */
+    ESP_ERROR_CHECK(gpio_pullup_dis((gpio_num_t)pin));
+    ESP_ERROR_CHECK(gpio_pulldown_dis((gpio_num_t)pin));
+
     s_ready = true;
-    ESP_LOGI(TAG, "buzzer on GPIO%d at %lu Hz", pin, (unsigned long)freq_hz);
+    ESP_LOGI(TAG, "buzzer on GPIO%d at %lu Hz, pulls disabled",
+             pin, (unsigned long)freq_hz);
 }
 
 void buzzer_set(bool on)

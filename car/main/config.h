@@ -19,6 +19,7 @@
 /* ------------------------------------------------- sensing (sec. 6)       */
 
 #define CFG_SENSOR_PERIOD_MS     10u   /* the hard deadline */
+/* A period LONGER than this is a missed deadline (DESIGN.md section 10). */
 #define CFG_DEADLINE_MISS_US  11000u
 #define CFG_TIMING_BUCKETS_US { 9000u, 9900u, 10000u, 10100u, 10500u, 11000u, 20000u }
 

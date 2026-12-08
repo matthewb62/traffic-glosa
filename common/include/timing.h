@@ -41,3 +41,20 @@ void timing_set_load(bool on);
 
 /* Record a status_q drop (counted here so it rides along in `stats`). */
 void timing_note_drop(void);
+
+/*
+ * Ask for the counters to be cleared. Safe to call from ANY task.
+ *
+ * It only raises a flag; the periodic loop performs the clear itself at the
+ * top of its next iteration. That is deliberate. The whole reason this module
+ * needs no lock is that exactly one task writes these fields, and a
+ * diagnostic clearing them from another task would throw that invariant away
+ * for no good reason.
+ *
+ * Call this after anything that disturbs the loop -- a lamp test, a pin dump
+ * -- so the timing evidence we capture for the slides describes normal
+ * running and nothing else. The `load` label and the bucket configuration
+ * deliberately SURVIVE a reset: they describe how the measurement is set up,
+ * not what was measured.
+ */
+void timing_request_reset(void);

@@ -208,7 +208,7 @@ Shared modules in `common/` are told their priority, core and stack through a `t
 | `junction/pedestrian` | `void pedestrian_start(void)`: ISR → task notification → debounce → `lights_request_crossing()` |
 | `common/buzzer` | The LEDC primitive: `buzzer_init()`, `buzzer_set()`. Shared, because both boards have a buzzer wired identically |
 | `junction/buzzer_pattern` | The junction's beep *pattern*: crossing beeps, derived from the FSM phase inside the control tick, plus the lamp-test chirp |
-| `common/timing` | Records a periodic loop's period and execution time; `timing_get(timing_stats_t*)`. In `common/`, not `junction/`, because the car's 10 ms sensor loop needs identical instrumentation — the bucket bounds and the deadline are passed in from each board's `config.h` via `timing_init()`, so this module holds no timing constants of its own |
+| `common/timing` | Records a periodic loop's period and execution time; `timing_get(timing_stats_t*)`, `timing_request_reset()`. In `common/`, not `junction/`, because the car's 10 ms sensor loop needs identical instrumentation — the bucket bounds and the deadline are passed in from each board's `config.h` via `timing_init()`, so this module holds no timing constants of its own |
 | `common/rtstats` | The reporting task: `stats` every 1 s, `rt` on request. `rtstats_request_stats()` / `rtstats_request_rt()` are called from a control task and only set a flag |
 | `junction/espnow_tx` | Broadcasts `espnow_phase_t` at 5 Hz when broadcast is on |
 | `junction/load` | Priority-1 CPU hog, toggled by `load on/off` |
@@ -251,6 +251,7 @@ The team decided to use software timing logs instead of a logic analyser; say so
 
 - **Period:** every control-loop period measured with `esp_timer_get_time()`, giving min / avg / max, an 8-bucket histogram and a deadline-miss counter (period > 11 ms). Plus the execution time of each tick.
 - **`load on`:** must show no change in the control loop's stats.
+- **Diagnostics never pollute the evidence.** `lamp_test` and `pin_dump` both call `timing_request_reset()` when they finish, so the counters only ever describe normal running. The reset is a flag that the measuring loop actions itself at the top of its next tick: `timing.c` needs no lock precisely because exactly one task writes it, and letting a diagnostic on another task clear the counters directly would throw that invariant away. A reset deliberately keeps the bucket configuration and the `load` label, which describe how the measurement was set up rather than what it measured -- re-initialising instead would have made a post-lamp-test capture claim `load:false` while the hog was still running.
 - **Probe:** IO2 toggles every tick, so the timing can still be scoped if someone lends us a logic analyser.
 - **`rt`:** CPU % per task and stack high-water marks for the resource slide. `idf.py size` gives flash/RAM.
 

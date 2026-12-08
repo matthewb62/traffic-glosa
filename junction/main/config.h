@@ -31,8 +31,9 @@
 /* ------------------------------------------------- control loop (sec. 10) */
 
 #define CFG_CONTROL_PERIOD_MS     10u  /* the hard deadline */
-/* A period of 11 ms or more is a missed deadline: one full tick of slack at
- * a 1000 Hz tick rate, so normal jitter does not register as a miss. */
+/* A period LONGER than this is a missed deadline (docs/DESIGN.md section 10
+ * defines it as "> 11 ms"): one full tick of slack at a 1000 Hz tick rate, so
+ * normal jitter does not register as a miss. */
 #define CFG_DEADLINE_MISS_US   11000u
 
 /* Seven ascending upper bounds -> eight histogram buckets, centred on the

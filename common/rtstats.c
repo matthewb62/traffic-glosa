@@ -180,6 +180,12 @@ static void rtstats_task(void *arg)
             s_want_diag = false;
             if (s_diag_fn != NULL) {
                 s_diag_fn();
+                /* Any diagnostic may have disturbed the loop it is reporting
+                 * on -- printing a screenful holds the UART and the console
+                 * lock for a while. Discard the measurements that span it, so
+                 * the evidence we capture always describes normal running.
+                 * The measuring loop performs the clear itself. */
+                timing_request_reset();
             } else {
                 ESP_LOGW(TAG, "no diagnostic registered on this board");
             }
