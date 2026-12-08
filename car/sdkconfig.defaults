@@ -1,0 +1,55 @@
+# Car board defaults (docs/DESIGN.md section 12).
+# Contains no credentials: WiFi/MQTT settings live in the "CS4447
+# traffic-glosa" menu and default to empty, so a developer's own sdkconfig
+# (git-ignored) is the only place a password ever exists.
+
+CONFIG_IDF_TARGET="esp32"
+
+# --- FreeRTOS -------------------------------------------------------------
+# 1000 Hz tick: a 10 ms control period then lands on an exact 10-tick boundary
+# and xTaskDelayUntil() has 1 ms granularity instead of 10 ms.
+CONFIG_FREERTOS_HZ=1000
+
+# Run-time stats + trace facility: needed by vTaskGetRunTimeStats() and
+# uxTaskGetSystemState() for the `rt` message and the resource slide.
+CONFIG_FREERTOS_USE_TRACE_FACILITY=y
+CONFIG_FREERTOS_USE_STATS_FORMATTING_FUNCTIONS=y
+CONFIG_FREERTOS_GENERATE_RUN_TIME_STATS=y
+CONFIG_FREERTOS_RUN_TIME_STATS_USING_ESP_TIMER=y
+# 64-bit run-time counter: a 32-bit microsecond counter wraps after ~71
+# minutes, which would corrupt CPU percentages during a long demo.
+CONFIG_FREERTOS_RUN_TIME_COUNTER_TYPE_U64=y
+
+# Catch a stack overflow in a task loudly instead of as a random crash. The
+# canary check costs a few cycles per context switch and is worth it.
+CONFIG_FREERTOS_CHECK_STACKOVERFLOW_CANARY=y
+
+# Both cores used: real-time tasks pinned to core 1, WiFi/comms to core 0.
+CONFIG_FREERTOS_UNICORE=n
+
+# --- Console --------------------------------------------------------------
+# The protocol shares UART0 with the log console. Keep the default UART
+# console and let common/comms.c route stdio through the UART driver.
+CONFIG_ESP_CONSOLE_UART_DEFAULT=y
+CONFIG_ESP_CONSOLE_UART_BAUDRATE=115200
+CONFIG_LOG_DEFAULT_LEVEL_INFO=y
+# Timestamps make the log easier to read next to a timing capture.
+CONFIG_LOG_TIMESTAMP_SOURCE_RTOS=y
+
+# --- WiFi -----------------------------------------------------------------
+# Modest buffer counts: this board sends a few hundred bytes a second and the
+# RAM is better spent on task stacks.
+CONFIG_ESP_WIFI_STATIC_RX_BUFFER_NUM=8
+CONFIG_ESP_WIFI_DYNAMIC_RX_BUFFER_NUM=16
+CONFIG_ESP_WIFI_TX_BUFFER_TYPE=1
+CONFIG_ESP_WIFI_DYNAMIC_TX_BUFFER_NUM=16
+
+# --- GPIO -----------------------------------------------------------------
+# Our ISRs are IRAM_ATTR; placing the GPIO ISR dispatcher in IRAM too keeps
+# interrupt latency independent of flash cache misses.
+CONFIG_GPIO_CTRL_FUNC_IN_IRAM=y
+
+# --- ADC ------------------------------------------------------------------
+# The two LDRs are on ADC1. ADC2 is unusable while WiFi is on, which is why
+# both sensors are on ADC1 channels (IO36 = ADC1_CH0, IO39 = ADC1_CH3).
+CONFIG_ADC_ONESHOT_CTRL_FUNC_IN_IRAM=n

@@ -1,0 +1,28 @@
+# ESP-IDF build output
+build/
+managed_components/
+# dependencies.lock IS committed on purpose: it pins the exact cJSON and
+# esp-mqtt versions so all three of us build the same thing.
+
+# Per-developer config, may contain WiFi/MQTT credentials -- never commit
+sdkconfig
+sdkconfig.old
+sdkconfig.ci
+
+# Python
+venv/
+.venv/
+__pycache__/
+*.pyc
+
+# Host unit tests
+test/build/
+test/*.exe
+test/run_fsm_tests
+test/run_model_tests
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+*.swp

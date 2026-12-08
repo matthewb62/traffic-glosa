@@ -1,0 +1,5 @@
+# Normalise to LF in the repository. The three of us are on mixed
+# Windows/macOS machines and the ESP-IDF build is happier with LF.
+* text=auto eol=lf
+*.html text eol=lf
+docs/wiring-guide.html text eol=lf

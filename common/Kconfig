@@ -1,0 +1,57 @@
+menu "CS4447 traffic-glosa"
+
+    config GLOSA_TEAM
+        string "Team name used in MQTT topics"
+        default "team"
+        help
+            Used to build the topics cs4447/<team>/<dev>/telemetry and
+            cs4447/<team>/<dev>/cmd.
+
+    menu "WiFi"
+        config GLOSA_WIFI_SSID
+            string "WiFi SSID"
+            default ""
+            help
+                Leave empty to stay offline. The board then logs one line at
+                startup and runs normally with no network at all.
+
+        config GLOSA_WIFI_PASSWORD
+            string "WiFi password"
+            default ""
+
+        config GLOSA_WIFI_MAX_RETRY
+            int "WiFi connect attempts before backing off"
+            default 5
+            range 1 20
+    endmenu
+
+    menu "MQTT"
+        config GLOSA_MQTT_URI
+            string "MQTT broker URI"
+            default ""
+            help
+                For example mqtt://broker.example.ie:1883. Leave empty to
+                disable MQTT. Broker details for CS4447 are TBD.
+
+        config GLOSA_MQTT_USER
+            string "MQTT username"
+            default ""
+
+        config GLOSA_MQTT_PASSWORD
+            string "MQTT password"
+            default ""
+    endmenu
+
+    menu "ESP-NOW"
+        config GLOSA_ESPNOW_CHANNEL
+            int "ESP-NOW channel when not associated to an AP"
+            default 1
+            range 1 13
+            help
+                ESP-NOW only reaches peers on the same WiFi channel. When the
+                board is associated to an AP the channel is the AP's and this
+                value is ignored; when offline both boards are forced here so
+                connected mode still works with no infrastructure.
+    endmenu
+
+endmenu

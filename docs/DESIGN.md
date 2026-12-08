@@ -1,0 +1,300 @@
+# CS4447 traffic light project: design (v2)
+
+This is the source of truth for the code: what we're building, why, the hardware as wired, pins, timing rules, protocol, shared types, tasks, the dashboard, and how each part earns marks. The hole-by-hole wiring is in `docs/wiring-guide.html`.
+
+- **Team:** Matthew, Luca, TJ.
+- **Code + submission due:** Wed 16 Dec 2026, 23:59.
+- **Recorded 15-minute interview:** Thu 17 Dec 2026, covering slides, a live demo, a code walkthrough and questions. Anyone can be asked about any line.
+
+---
+
+## 1. The idea (innovation is 25% of the mark)
+
+Green Light Optimal Speed Advisory (GLOSA) tells a driver how long until a red light turns green. Car makers sell it (Audi's Traffic Light Information was first), but it only works where the city has connected its traffic lights to the network, which few cities have.
+
+**Our pitch:** a car unit that learns any junction just by watching it, so it works at unconnected junctions too.
+
+- At busy times, when every approach has traffic waiting, even adaptive junctions serve every phase in order. They behave close to a fixed cycle, so predictions are most reliable at peak times, when they're most useful.
+- **Connected mode:** where a junction does broadcast its phase (ESP-NOW here), the car uses the broadcast. When the broadcast stops, it falls back to what it learned. Switching the broadcast off live in the demo shows exactly this.
+- **Benefits:** less hard braking and idling, so lower fuel use and emissions, and smoother traffic.
+
+## 2. System
+
+| Part | Role |
+| --- | --- |
+| Junction ESP32 (FireBeetle DFR0478) | 4-approach traffic light with 2–4 approaches active, a pedestrian crossing (button + buzzer), and the hard real-time control loop |
+| Car ESP32 (FireBeetle DFR0478) | Two GL5528 LDRs beside the junction's **South** red and South green lamps. Learns the cycle, predicts time to South green, counts down on two LEDs + a buzzer |
+| Host: web dashboard | A Python server that bridges both USB serial ports to a browser dashboard over WebSocket. Shows everything live and sends every command |
+| Cloud | Course MQTT broker (mosquitto) + Grafana on the ISE server. Both boards publish telemetry and take commands. Broker address, credentials and topics are **not known yet** |
+| ESP-NOW | Junction → car broadcast of the current phase and time-to-green for every approach (connected mode) |
+
+## 3. Hardware as wired (see `docs/wiring-guide.html`)
+
+- Three 60-column breadboards are clipped into one square: **board T** (north), **board M** (the crossroads), **board B** (south). Rails run in + − + − order. Only each board's **top − rail (GND)** and **top + rail (3V3)** are used. Rails are split mid-board and bridged.
+- Both FireBeetles are **plugged into the breadboards** across the channel at columns 43–60, with USB pointing east: the junction ESP32 on board T, the car ESP32 on board B.
+- The GND rails of all three boards are tied together, so **both ESP32s share ground**. This is required, because the car reads light produced by the junction's lamps.
+- **Every lamp is wired the same way:** pin → 220 Ω → LED → GND, so all LEDs are **active high**.
+- Light heads sit at their compass points. North lamps are on board T, the pedestrian crossing is on board T, West and East are on board M, and South is on board B, next to the car's sensors.
+- **Module check:** IO16 and IO17 (West red and amber) are only free on an **ESP32-WROOM** module; on a WROVER they're used by PSRAM. The team will confirm the module before flashing. Code must keep every pin in `pins.h`, so a move is a one-line change.
+
+## 4. Pins
+
+### Junction ESP32
+
+| Lamp | Red | Amber | Green |
+| --- | --- | --- | --- |
+| North | IO25 (D2) | IO26 (D3) | IO27 (D4) |
+| East | IO19 (MISO) | IO23 (MOSI) | IO18 (SCK) |
+| South | IO14 (BCLK) | IO22 (SCL) | IO21 (SDA) |
+| West | IO17 (LRCK) | IO16 (DI) | IO4 (DO) |
+| Pedestrian | IO13 (D7) | — | IO5 (D8) |
+
+| Other | Pin | Notes |
+| --- | --- | --- |
+| Crossing buzzer | IO15 (A4) | Drive with LEDC PWM at about 2 kHz, 50% duty (works for active or passive buzzers) |
+| Crossing button | IO34 (A2) | Pressed = low. External 10 kΩ pull-up (IO34 is input-only, with no internal pull-up). Falling-edge interrupt |
+| Timing probe | IO2 (D9) | Onboard LED. Toggle every control tick |
+
+IO5 and IO15 are strapping pins: fine as outputs after boot. Don't use IO0, IO12, IO6–11, IO1/IO3, or IO32/33 (not on the header).
+
+### Car ESP32
+
+| Signal | Pin | Notes |
+| --- | --- | --- |
+| Red-lamp sensor | IO36 (A0), ADC1 | GL5528 LDR divider: 3V3 → LDR → pin, pin → 10 kΩ → GND. More light = higher reading. Sits beside **South red** |
+| Green-lamp sensor | IO39 (A1), ADC1 | Same, beside **South green** |
+| "Waiting" LED (red) | IO25 (D2) | On while stopped at red |
+| "Go soon" LED (green) | IO26 (D3) | Blinks faster as predicted green approaches; solid while green |
+| Countdown buzzer | IO13 (D7) | LEDC PWM. Short beeps in the last 3 s before predicted green |
+| Reset-model button | IO27 (D4) | Pressed = low. **Internal pull-up**. Falling-edge interrupt. Clears the learned model |
+| Timing probe | IO2 (D9) | Onboard LED. Toggle every sensor sample |
+
+Use ADC1 only, because ADC2 doesn't work while WiFi is on. Use the oneshot ADC API with 12 dB attenuation.
+
+## 5. Junction timing rules
+
+One approach is green at a time, in the fixed order **N → E → S → W**, skipping inactive approaches.
+
+| Setting | Default | Notes |
+| --- | --- | --- |
+| Green | 5 s | Per approach. `set_timing` allows 2–30 s; the change takes effect from that approach's next green |
+| Amber | 3 s | Fixed |
+| All-red gap | 2 s | After every amber |
+| Pedestrian green | 6 s | Buzzer beeps every 500 ms during it |
+| Rush mode | North green 10 s | Other approaches unchanged; `mode normal` restores them |
+| Active approaches | 4 | 2 = N, E; 3 = N, E, S |
+
+- One cycle with 4 approaches is 40 s; with 2 approaches it's 20 s.
+- A button press is latched; the button task debounces it for 50 ms. The crossing runs after the current amber + all-red: all vehicle lamps red, pedestrian green 6 s, then 2 s all-red, then the next approach. Extra presses in the same cycle are ignored.
+- `stop`: all vehicle lamps red, pedestrian red. `start`: restart at N green.
+- Pedestrian red is on whenever the crossing isn't running.
+- The car watches **South**. With only N and E active, South never goes green; the car must report that (`light:"RED"`, `eta_green_ms:null`, low confidence) rather than predict nonsense.
+
+## 6. Car prediction model
+
+- **Watched approach:** `WATCHED_APPROACH = APP_S` in `car/config.h`. It must be one constant, so the car can be moved to another approach.
+- **Input:** `light_event_t` edges from the two LDRs (which lamp turned on/off, and when).
+- **Thresholds:** self-calibrating. Track the min/max of each channel, set the threshold at the midpoint with about 10% hysteresis, and ignore changes shorter than 50 ms (LDRs respond in tens of ms; room light flickers).
+- **Cycle length:** the time between consecutive green-on events, smoothed with an EWMA, with variance tracked.
+- **Time to green:** `cycle − (now − last_green_on)`, clamped at 0. While green, report green with eta 0. Use the measured green duration too, so the estimate is consistent during green.
+- **Confidence:** 0 until 2 full cycles have been seen, then rising with cycles seen and falling with variance. Reset on a `reset_model` command or the button.
+- **Timing changes mid-run:** if an observed cycle differs from the estimate by more than 30%, adapt quickly (re-seed the estimate) rather than slowly averaging in.
+- **One sensor:** if the red sensor never changes, everything must still work from green-on/green-off edges alone.
+- **Connected mode:** if an ESP-NOW packet arrived in the last 1 s, use `green_in_ms[WATCHED_APPROACH]` directly (`src:"broadcast"`), otherwise the model (`src:"learned"`). Keep learning in the background either way.
+- **Fake test data:** a CSV with one row per change, columns `t_ms,lamp,state`, e.g. `0,GREEN,ON` / `5000,GREEN,OFF` / `5000,RED,ON`.
+
+## 7. Protocol
+
+- Newline-delimited JSON over USB serial (UART0, 115200 baud), at most 256 bytes a line. UART0 is also the log console: **every protocol line starts with `{`**, and the host ignores all other lines.
+- The same JSON goes to MQTT.
+- Every message has `t` (type), `dev` (`junction` or `car`), `seq` and `ms` (uptime).
+- Every host command has an `id`, and the device always replies `ack` with the same `id`, `ok`, and `err` when not ok.
+- Heartbeat every 1 s. The host treats 3 s of silence as disconnected; the device keeps running either way.
+- Unknown fields and commands are ignored, with `ack ok:false err:"unknown"`.
+
+| Direction | `t` | Example |
+| --- | --- | --- |
+| Junction → host | `state` | `{"t":"state","dev":"junction","seq":41,"ms":53210,"approach":"N","light":"GREEN","remaining_ms":4200,"ped":"RED","ped_waiting":false,"n_active":4,"mode":"normal","running":true,"broadcast":true,"load":false,"green_ms":[5000,5000,5000,5000]}`. Sent on every change and every 500 ms |
+| Car → host | `pred` | `{"t":"pred","dev":"car","seq":12,"ms":53300,"watching":"S","light":"RED","eta_green_ms":5400,"conf":0.82,"src":"learned","cycles":3,"cycle_ms":40020,"raw":[1830,410]}`. Sent every 200 ms |
+| Either → host | `hb` | `{"t":"hb","dev":"car","seq":13,"ms":54000,"wifi":true,"mqtt":false,"heap":181234}` |
+| Either → host | `ack` | `{"t":"ack","dev":"junction","id":7,"ok":true}` |
+| Either → host | `stats` | `{"t":"stats","dev":"junction","period_us":{"min":9990,"avg":10000,"max":10042},"exec_us":{"max":38},"misses":0,"drops":0,"load":true,"hist":[0,0,5210,3,0,0,0,0]}`. Every 1 s, and on request |
+| Either → host | `rt` | `{"t":"rt","dev":"junction","tasks":[{"name":"lights","prio":10,"core":1,"cpu":0.4,"stack_free":1820}]}`. From `vTaskGetRunTimeStats` + `uxTaskGetStackHighWaterMark`. On request |
+| Host → junction | `cmd` | `start`, `stop`, `set_timing` (`approach`, `green_ms`), `set_approaches` (`n` 2–4), `mode` (`normal`/`rush`), `broadcast` (`on`/`off`), `load` (`on`/`off`), `stats`, `rt` |
+| Host → car | `cmd` | `start`, `stop`, `reset_model`, `stats`, `rt` |
+
+Example command: `{"t":"cmd","id":7,"cmd":"set_timing","approach":"S","green_ms":8000}`
+
+MQTT topics (to confirm with the lecturer): `cs4447/<team>/<dev>/telemetry` (publish) and `cs4447/<team>/<dev>/cmd` (subscribe). Commands arriving by MQTT go into the same command queue as serial ones.
+
+## 8. Shared types (`common/include/protocol.h`)
+
+```c
+typedef enum { APP_N, APP_E, APP_S, APP_W, APP_COUNT } approach_t;
+typedef enum { LIGHT_RED, LIGHT_AMBER, LIGHT_GREEN } light_t;
+
+typedef enum {
+    CMD_START, CMD_STOP, CMD_SET_TIMING, CMD_SET_APPROACHES, CMD_MODE,
+    CMD_BROADCAST, CMD_LOAD, CMD_STATS, CMD_RT, CMD_RESET_MODEL
+} cmd_type_t;
+
+typedef struct {
+    uint32_t   id;        // echoed in the ack
+    cmd_type_t type;
+    approach_t approach;  // CMD_SET_TIMING only
+    uint32_t   value;     // green_ms, approach count, mode (0 normal, 1 rush) or on/off
+} cmd_msg_t;
+
+typedef enum { MSG_STATE, MSG_PRED, MSG_ACK, MSG_STATS } msg_type_t;
+
+typedef struct {
+    uint32_t min_us, avg_us, max_us, exec_max_us, misses, drops;
+    bool     load;
+    uint16_t hist[8];     // period buckets, bounds in config.h
+} timing_stats_t;
+
+typedef struct {
+    msg_type_t type;
+    uint32_t   ms;
+    union {
+        struct { approach_t approach; light_t light; uint32_t remaining_ms; light_t ped; bool ped_waiting;
+                 uint8_t n_active; bool rush, running, broadcast, load; uint32_t green_ms[APP_COUNT]; } state;
+        struct { light_t light; int32_t eta_green_ms; /* -1 = unknown */ uint8_t conf_pct; bool from_broadcast;
+                 uint16_t cycles; uint32_t cycle_ms; uint16_t raw[2]; } pred;
+        struct { uint32_t id; bool ok; char err[24]; } ack;
+        timing_stats_t stats;
+    };
+} status_msg_t;
+
+typedef struct {          // car only: sensor task -> prediction task
+    light_t lamp;         // LIGHT_RED or LIGHT_GREEN sensor
+    bool    on;
+    int64_t t_us;         // esp_timer_get_time()
+} light_event_t;
+
+typedef struct __attribute__((packed)) {   // junction -> car over ESP-NOW
+    uint8_t  version;                 // 1
+    uint8_t  approach;                // approach_t currently served
+    uint8_t  light;                   // light_t of that approach
+    uint32_t remaining_ms;
+    int32_t  green_in_ms[APP_COUNT];  // per approach: 0 while green, -1 if inactive
+    uint32_t seq;
+} espnow_phase_t;
+```
+
+The `rt` message is built as text straight from the runtime-stats output in the low-priority stats task; it needs no struct.
+
+## 9. Modules, queues, tasks
+
+Each board's `main.c` creates the queues, passes them in, and creates every task, so priorities live in one place. No globals cross module boundaries.
+
+| Module | Public functions |
+| --- | --- |
+| `common/protocol` | JSON ⇄ structs (`cJSON`) |
+| `common/comms` | `void comms_start(QueueHandle_t cmd_q, QueueHandle_t status_q, const char *dev)`: UART RX/TX tasks, heartbeat, forwards status to MQTT |
+| `common/mqtt_link` | WiFi + MQTT task, an offline ring buffer (e.g. 64 messages, oldest dropped), reconnect with backoff, and commands into `cmd_q` |
+| `junction/lights_fsm` | **Pure logic, no FreeRTOS:** `fsm_init`, `fsm_tick(ms)`, `fsm_command(...)`, `fsm_request_crossing`, `fsm_outputs(...)` |
+| `junction/lights` | `void lights_start(QueueHandle_t cmd_q, QueueHandle_t status_q)`: the 10 ms control task driving GPIOs from the FSM |
+| `junction/pedestrian` | `void pedestrian_start(void)`: ISR → task notification → debounce → `lights_request_crossing()` |
+| `junction/buzzer` | LEDC beep patterns |
+| `junction/timing` | Records the control-loop period and execution time; `timing_get(timing_stats_t*)` |
+| `junction/espnow_tx` | Broadcasts `espnow_phase_t` at 5 Hz when broadcast is on |
+| `junction/load` | Priority-1 CPU hog, toggled by `load on/off` |
+| `car/sensor` | `void sensor_start(QueueHandle_t event_q)` |
+| `car/predict_model` | **Pure logic, no FreeRTOS** |
+| `car/predict` | `predict_start(event_q, cmd_q, status_q)`, `bool predict_get(light_t*, int32_t *eta_ms, uint8_t *conf_pct)` |
+| `car/indicator` | LEDs + buzzer countdown; polls `predict_get()` every 100 ms |
+| `car/espnow_rx` | Receives `espnow_phase_t` and timestamps it |
+| `car/reset_button` | ISR → notification → `predict` reset |
+
+Queue sizes: `cmd_q` 8, `status_q` 16, `event_q` 16. Control tasks send with **timeout 0** and count drops.
+
+| Board | Task | Priority | Core | Trigger | Why |
+| --- | --- | --- | --- | --- | --- |
+| Junction | Light control | 10 | 1 | `vTaskDelayUntil` 10 ms | Safety-critical; must never miss a tick |
+| Junction | Pedestrian handler | 8 | 1 | ISR notification | Fast response, but deferred out of the ISR |
+| Junction | Serial RX / TX | 5 | 0 | UART / queue | Host link; can wait |
+| Junction | ESP-NOW broadcast | 4 | 0 | 200 ms | Nice to have |
+| Junction | MQTT + WiFi | 3 | 0 | Events / 1 s | Slow, bursty network |
+| Junction | Stats / runtime stats | 2 | 0 | 1 s | Reporting only |
+| Junction | Load hog (test only) | 1 | 1 | `load on` | Proves priorities protect control |
+| Car | Sensor sampling | 10 | 1 | `vTaskDelayUntil` 10 ms | Data acquisition must be periodic |
+| Car | Prediction | 6 | 1 | `event_q` | Per event, short |
+| Car | Indicator | 5 | 1 | 100 ms | Human-visible output |
+| Car | Serial, ESP-NOW RX, MQTT, stats | 2–5 | 0 | Events | Communications |
+
+Pinning real-time tasks to core 1 and WiFi/comms to core 0 is the spec's ESP32 stretch goal. Justify it in comments and in the walkthrough.
+
+## 10. Real-time rules (marked under real-time implementation, 20%)
+
+- ISRs only set a flag or call a `FromISR` API (notification or queue). They're `IRAM_ATTR`, with no logging.
+- Periodic tasks use `vTaskDelayUntil`.
+- Control tasks never block on a queue.
+- No `printf`/`ESP_LOG` in priority 8+ tasks in the timed path. Record numbers and report them from the stats task.
+- Control keeps working correctly when the host is unplugged, WiFi drops, MQTT reconnects, or `load on`.
+
+### Timing evidence
+
+The team decided to use software timing logs instead of a logic analyser; say so in the interview.
+
+- **Period:** every control-loop period measured with `esp_timer_get_time()`, giving min / avg / max, an 8-bucket histogram and a deadline-miss counter (period > 11 ms). Plus the execution time of each tick.
+- **`load on`:** must show no change in the control loop's stats.
+- **Probe:** IO2 toggles every tick, so the timing can still be scoped if someone lends us a logic analyser.
+- **`rt`:** CPU % per task and stack high-water marks for the resource slide. `idf.py size` gives flash/RAM.
+
+## 11. Web dashboard (`host/`)
+
+- **Server:** Python 3.10+ with FastAPI + uvicorn + pyserial (and `pyserial-asyncio` or threads).
+  - Auto-detects or takes `--junction PORT --car PORT`, reconnects on unplug, parses `{`-lines, and ignores the rest.
+  - Fans messages out to browsers over one WebSocket and forwards commands back with ids.
+  - `--demo` runs built-in fake devices, so the dashboard works with no hardware.
+- **Front end:** a single page, vanilla HTML/CSS/JS with no build step, served by the server. It should look great on a laptop projector, dark theme, and include:
+  - **Junction view:** an animated top-down crossroads with N/E/S/W light heads and the pedestrian crossing, matching the physical layout. It shows the current phase, a time-remaining ring, rush mode and active approaches.
+  - **Car view:** a big countdown to South green, a confidence bar, the source badge (`learned` / `broadcast`), cycles learned, the cycle length, and live raw LDR readings with thresholds.
+  - **Timing panel:** a live chart of control-loop period (min/avg/max), the histogram, the miss counter, and a highlighted state while `load` is on.
+  - **Resource panel:** the `rt` table (task, priority, core, CPU %, stack free).
+  - **Controls:** start/stop, green-time sliders per approach, approaches 2/3/4, rush mode, broadcast on/off, load on/off, reset model, request stats. Each shows its ack.
+  - **Connection badges per board** (serial, WiFi, MQTT, last heartbeat), plus a message log that can be filtered.
+- **Charts:** use a small CDN library (e.g. uPlot or Chart.js) or hand-rolled SVG. Nothing that needs npm.
+- **`fake_device.py`:** realistic `state`/`pred`/`stats` lines, usable on its own or via `--demo`.
+
+## 12. Conventions
+
+- ESP-IDF **v6.1**, target `esp32`. In IDF v6 the drivers are separate components: `esp_driver_gpio`, `esp_driver_uart`, `esp_driver_ledc`, `esp_adc`, `esp_timer`, `esp_wifi`, `mqtt`, `json` (cJSON), `nvs_flash`, `esp_netif`, `esp_event`.
+- Pins only in `pins.h`; timings, priorities, cores, stack sizes and queue lengths only in `config.h`.
+- `sdkconfig.defaults` per board: FreeRTOS run-time stats + trace facility on, a 1000 Hz tick (finer timing), and the stack overflow check.
+- WiFi SSID/password and MQTT URI/user/pass/team name go in a Kconfig menu with **empty defaults**, never committed.
+- Functions are named `module_action()`, constants `UPPER_CASE`, and the `ESP_LOG` tag is the module name.
+- Every file starts with a comment saying what it does. Every task gets a comment with its priority, core and why.
+- Git: small commits with clear messages; `main` always builds.
+
+## 13. Repo layout
+
+```
+traffic-glosa/
+├── CLAUDE.md
+├── README.md                  setup, build, flash, run dashboard, demo script
+├── common/                    ESP-IDF component used by both boards
+│   ├── include/protocol.h
+│   ├── protocol.c  comms.c  mqtt_link.c  Kconfig  CMakeLists.txt
+├── junction/                  ESP-IDF project
+│   ├── CMakeLists.txt  sdkconfig.defaults
+│   └── main/ main.c lights.c lights_fsm.c pedestrian.c buzzer.c timing.c espnow_tx.c load.c pins.h config.h CMakeLists.txt
+├── car/                       ESP-IDF project
+│   ├── CMakeLists.txt  sdkconfig.defaults
+│   └── main/ main.c sensor.c predict.c predict_model.c indicator.c espnow_rx.c reset_button.c pins.h config.h CMakeLists.txt
+├── test/                      host unit tests for lights_fsm and predict_model (+ Makefile)
+├── host/                      server.py  fake_device.py  static/ (index.html, app.js, style.css)  requirements.txt
+└── docs/                      DESIGN.md  PROJECT_SPEC.md  wiring-guide.html  CODE_WALKTHROUGH.md  RESOURCES.md  timing/  DEMO_SCRIPT.md
+```
+
+## 14. Rubric map
+
+| Category (weight) | What earns it here |
+| --- | --- |
+| Innovation (25%) | Learning GLOSA at unconnected junctions; connected/learned fallback shown live; dashboard; MQTT/Grafana |
+| Real-time implementation (20%) | ≥3 justified priorities, short ISRs with deferred handling, `vTaskDelayUntil`, core pinning, timing stats + `load` test, IO2 probe |
+| Demo (15%) | Physical crossroads, dashboard, unplug/replug, load test, broadcast off → learned fallback |
+| Inter-task comms + protocol + cloud (15%) | `cmd_q` in / `status_q` out on both boards, `event_q` on the car, JSON protocol with acks/heartbeat, MQTT with offline buffering, ESP-NOW |
+| Code quality (15%) | Modular files, pure-logic FSM/model with unit tests, comments, config in one place, README |
+| Planning and design (10%) | This document, `CODE_WALKTHROUGH.md`, `RESOURCES.md`, slides content |
