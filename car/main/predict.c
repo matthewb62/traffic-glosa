@@ -1,1 +1,245 @@
-/* stub */
+/*
+ * predict.c -- wraps the pure model in a task: priority 6, core 1.
+ *
+ * It owns three things:
+ *   - the model, which no other task may touch
+ *   - the `pred` message, sent every 200 ms
+ *   - the car's command handling (start, stop, reset_model, stats, rt)
+ *
+ * Why priority 6: it must keep up with the sensor task at 10, but the sensor
+ * must never wait for it -- hence a queue between them and a lower priority
+ * here. It is still well above the comms and reporting tasks, because a
+ * prediction that arrives late is a countdown that is wrong.
+ *
+ * Why it may block and the sensor may not: this task has no deadline of its
+ * own. It is woken by work arriving, and if nothing arrives it should use no
+ * CPU at all. So it blocks on event_q with a timeout, which doubles as the
+ * 200 ms `pred` cadence.
+ */
+
+#include "predict.h"
+
+#include <string.h>
+
+#include "freertos/FreeRTOS.h"
+#include "freertos/semphr.h"
+#include "freertos/task.h"
+
+#include "esp_log.h"
+#include "esp_timer.h"
+
+#include "config.h"
+#include "predict_model.h"
+#include "rtstats.h"
+#include "sensor.h"
+#include "timing.h"
+
+static const char *TAG = "predict";
+
+static QueueHandle_t s_event_q;
+static QueueHandle_t s_cmd_q;
+static QueueHandle_t s_status_q;
+
+static bool s_running = true;      /* `stop` silences the indicator */
+
+/* Set from the reset button's task; consumed here so that the model is only
+ * ever touched by this task. One flag is all the synchronisation needed. */
+static volatile bool s_reset_requested;
+
+/*
+ * The latest answer, published for indicator.c to poll.
+ *
+ * A mutex rather than a lock-free trick because the reader (indicator,
+ * priority 5) is LOWER priority than the writer (this task, priority 6): the
+ * writer can therefore never be made to wait, and the reader holding the lock
+ * briefly is harmless. If the priorities were the other way round this would
+ * have to be a mailbox queue instead -- which is exactly the choice made on
+ * the junction side, where the writer is the hard real-time task.
+ */
+static SemaphoreHandle_t s_latest_mutex;
+static model_out_t       s_latest;
+
+void predict_reset_model(void)
+{
+    s_reset_requested = true;
+}
+
+bool predict_get(light_t *light, int32_t *eta_ms, uint8_t *conf_pct)
+{
+    if (s_latest_mutex == NULL) {
+        return false;
+    }
+    if (xSemaphoreTake(s_latest_mutex, pdMS_TO_TICKS(10)) != pdTRUE) {
+        return false;
+    }
+
+    if (light)    { *light    = s_latest.light; }
+    if (eta_ms)   { *eta_ms   = s_latest.eta_green_ms; }
+    if (conf_pct) { *conf_pct = s_latest.conf_pct; }
+
+    const bool running = s_running;
+    xSemaphoreGive(s_latest_mutex);
+    return running;
+}
+
+/* ----------------------------------------------------------------- status  */
+
+static void push_pred(const model_out_t *mo, uint32_t ms)
+{
+    status_msg_t m = { .type = MSG_PRED, .ms = ms };
+
+    m.pred.watching       = CFG_WATCHED_APPROACH;
+    m.pred.light          = mo->light;
+    m.pred.eta_green_ms   = mo->eta_green_ms;
+    m.pred.conf_pct       = mo->conf_pct;
+    /* Always "learned" for now: connected mode (ESP-NOW) is a later step and
+     * will set this from the freshness of the last broadcast packet. */
+    m.pred.from_broadcast = false;
+    m.pred.cycles         = mo->cycles;
+    m.pred.cycle_ms       = mo->cycle_ms;
+    sensor_get_raw(m.pred.raw);
+
+    if (xQueueSend(s_status_q, &m, 0) != pdTRUE) {
+        timing_note_drop();
+    }
+}
+
+static void push_ack(uint32_t id, bool ok, const char *err, uint32_t ms)
+{
+    status_msg_t m = { .type = MSG_ACK, .ms = ms };
+    m.ack.id = id;
+    m.ack.ok = ok;
+    if (!ok && err != NULL) {
+        strncpy(m.ack.err, err, sizeof(m.ack.err) - 1);
+    }
+    if (xQueueSend(s_status_q, &m, 0) != pdTRUE) {
+        timing_note_drop();
+    }
+}
+
+/* --------------------------------------------------------------- commands  */
+
+static void handle_commands(uint32_t ms)
+{
+    cmd_msg_t cmd;
+
+    while (xQueueReceive(s_cmd_q, &cmd, 0) == pdTRUE) {
+        switch (cmd.type) {
+        case CMD_START:
+            s_running = true;
+            push_ack(cmd.id, true, NULL, ms);
+            break;
+
+        case CMD_STOP:
+            /* Stops the indicator and the countdown, but NOT the sensor task
+             * or the learning. The car should keep watching while it is
+             * "parked", so that `start` gives an immediate answer rather than
+             * three cycles of nothing. */
+            s_running = false;
+            push_ack(cmd.id, true, NULL, ms);
+            break;
+
+        case CMD_RESET_MODEL:
+            model_reset();
+            push_ack(cmd.id, true, NULL, ms);
+            break;
+
+        case CMD_STATS:
+            rtstats_request_stats();
+            push_ack(cmd.id, true, NULL, ms);
+            break;
+
+        case CMD_RT:
+            rtstats_request_rt();
+            push_ack(cmd.id, true, NULL, ms);
+            break;
+
+        default:
+            /* Junction-only commands reaching the car. Acked as unknown
+             * rather than ignored, so a mis-targeted dashboard control shows
+             * up immediately instead of appearing to work. */
+            push_ack(cmd.id, false, "unknown", ms);
+            break;
+        }
+    }
+}
+
+/* ---------------------------------------------------------------- the task */
+
+static void predict_task(void *arg)
+{
+    (void)arg;
+
+    model_reset();
+
+    TickType_t next_pred = xTaskGetTickCount();
+
+    for (;;) {
+        /*
+         * Wait for an edge, but never longer than it takes for the next
+         * `pred` to be due. One blocking call serves both jobs, so there is
+         * no polling and no second timer.
+         */
+        TickType_t now  = xTaskGetTickCount();
+        TickType_t wait = (next_pred > now) ? (next_pred - now) : 0;
+
+        light_event_t ev;
+        if (xQueueReceive(s_event_q, &ev, wait) == pdTRUE) {
+            model_on_edge(ev.lamp, ev.on, ev.t_us);
+
+            /* Drain the rest of the burst before doing anything else: edges
+             * arrive in pairs (green off, red on) and feeding them all in
+             * before querying keeps the published answer self-consistent. */
+            while (xQueueReceive(s_event_q, &ev, 0) == pdTRUE) {
+                model_on_edge(ev.lamp, ev.on, ev.t_us);
+            }
+        }
+
+        if (s_reset_requested) {
+            s_reset_requested = false;
+            model_reset();
+        }
+
+        const int64_t  now_us = esp_timer_get_time();
+        const uint32_t ms     = (uint32_t)(now_us / 1000);
+
+        handle_commands(ms);
+
+        /* Recompute and publish for the indicator on every pass, so the LEDs
+         * track the model as closely as the model knows how. */
+        model_out_t mo;
+        model_query(now_us, &mo);
+
+        if (xSemaphoreTake(s_latest_mutex, pdMS_TO_TICKS(10)) == pdTRUE) {
+            s_latest = mo;
+            xSemaphoreGive(s_latest_mutex);
+        }
+
+        /* The `pred` message itself is rate-limited to 200 ms, because that
+         * is as fast as a dashboard can usefully redraw and the serial link
+         * is shared with the log. */
+        now = xTaskGetTickCount();
+        if ((int32_t)(now - next_pred) >= 0) {
+            next_pred = now + pdMS_TO_TICKS(CFG_PRED_PERIOD_MS);
+            push_pred(&mo, ms);
+        }
+    }
+}
+
+void predict_start(QueueHandle_t event_q, QueueHandle_t cmd_q,
+                   QueueHandle_t status_q, const task_cfg_t *cfg)
+{
+    s_event_q  = event_q;
+    s_cmd_q    = cmd_q;
+    s_status_q = status_q;
+
+    s_latest_mutex = xSemaphoreCreateMutex();
+    configASSERT(s_latest_mutex != NULL);
+
+    xTaskCreatePinnedToCore(predict_task, "predict", cfg->stack, NULL,
+                            cfg->prio, NULL, cfg->core);
+
+    ESP_LOGI(TAG, "predicting for approach %s, prio %u core %d",
+             proto_approach_name(CFG_WATCHED_APPROACH),
+             (unsigned)cfg->prio, (int)cfg->core);
+}
