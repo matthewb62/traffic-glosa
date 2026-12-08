@@ -1,0 +1,5 @@
+# Host-side Python dependencies, pinned so the three of us run the same thing.
+#
+# console.py (the bench serial console) needs only pyserial.
+# The web dashboard will add fastapi + uvicorn here when it is written.
+pyserial==3.5
