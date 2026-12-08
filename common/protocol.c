@@ -197,7 +197,8 @@ int proto_encode_rt(const char *dev, uint32_t seq, uint32_t ms,
  * the table and the enum cannot drift apart silently. */
 static const char *const CMD_NAMES[] = {
     "start", "stop", "set_timing", "set_approaches", "mode",
-    "broadcast", "load", "stats", "rt", "reset_model", "lamp_test"
+    "broadcast", "load", "stats", "rt", "reset_model", "lamp_test",
+    "pin_dump"
 };
 
 /* Accept an on/off style value written any of the three ways a human or a

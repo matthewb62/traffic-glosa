@@ -38,9 +38,15 @@ static uint32_t      s_seq_rt;
  * `volatile` keeps the compiler from caching it across the loop. */
 static volatile bool s_want_rt;
 static volatile bool s_want_stats;
+static volatile bool s_want_diag;
+
+static void (*s_diag_fn)(void);
 
 void rtstats_request_rt(void)    { s_want_rt = true; }
 void rtstats_request_stats(void) { s_want_stats = true; }
+
+void rtstats_set_diag(void (*fn)(void)) { s_diag_fn = fn; }
+void rtstats_request_diag(void)         { s_want_diag = true; }
 
 /* ----------------------------------------------------------------- `stats` */
 
@@ -169,6 +175,14 @@ static void rtstats_task(void *arg)
         if (s_want_rt) {
             s_want_rt = false;
             send_rt();
+        }
+        if (s_want_diag) {
+            s_want_diag = false;
+            if (s_diag_fn != NULL) {
+                s_diag_fn();
+            } else {
+                ESP_LOGW(TAG, "no diagnostic registered on this board");
+            }
         }
         if (s_want_stats) {
             s_want_stats = false;

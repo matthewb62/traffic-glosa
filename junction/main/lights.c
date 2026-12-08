@@ -29,6 +29,8 @@
 
 #include "freertos/task.h"
 
+#include <stdio.h>
+
 #include "driver/gpio.h"
 #include "esp_timer.h"
 
@@ -57,6 +59,47 @@ static const gpio_num_t LAMP[APP_COUNT][3] = {
 };
 
 static const gpio_num_t PED_LAMP[2] = { PIN_PED_RED, PIN_PED_GREEN };
+
+/* Names only for the pin_dump diagnostic, in the same order as LAMP[][]. */
+static const char *const LAMP_NAME[APP_COUNT][3] = {
+    [APP_N] = { "N red", "N amber", "N green" },
+    [APP_E] = { "E red", "E amber", "E green" },
+    [APP_S] = { "S red", "S amber", "S green" },
+    [APP_W] = { "W red", "W amber", "W green" },
+};
+
+/*
+ * The level we last COMMANDED for each pin.
+ *
+ * Kept so that pin_dump can print commanded-vs-actual side by side. That one
+ * comparison separates the two very different faults that look identical from
+ * the outside: "our code is writing the pin high" (commanded 1) versus
+ * "something else is holding the pad up" (commanded 0, pad reads 1).
+ */
+static uint8_t s_commanded[GPIO_NUM_MAX];
+
+/* Every write to a lamp goes through here, so s_commanded can never drift out
+ * of step with the hardware. */
+static inline void lamp_write(gpio_num_t pin, int level)
+{
+    s_commanded[pin] = (uint8_t)(level ? 1 : 0);
+    gpio_set_level(pin, level);
+}
+
+/* The pins pin_dump reports on: all 14 lamps plus the buzzer. */
+static uint64_t diag_mask(void)
+{
+    uint64_t mask = 0;
+    for (int a = 0; a < APP_COUNT; a++) {
+        for (int l = 0; l < 3; l++) {
+            mask |= 1ULL << LAMP[a][l];
+        }
+    }
+    mask |= 1ULL << PIN_PED_RED;
+    mask |= 1ULL << PIN_PED_GREEN;
+    mask |= 1ULL << PIN_BUZZER;
+    return mask;
+}
 
 /* ------------------------------------------------------------ module state */
 
@@ -89,7 +132,19 @@ static void gpio_init_outputs(void)
 
     const gpio_config_t cfg = {
         .pin_bit_mask = mask,
-        .mode         = GPIO_MODE_OUTPUT,
+        /*
+         * INPUT_OUTPUT, not OUTPUT. On the ESP32 a pin configured output-only
+         * has its input buffer disabled, and gpio_get_level() then always
+         * reads 0 no matter what the pad is actually doing. Enabling the
+         * input buffer costs nothing for driving an LED and is what lets
+         * pin_dump read the real pad state back -- without it the diagnostic
+         * would cheerfully report 0 on a pin that is sitting at 3.3 V.
+         */
+        .mode         = GPIO_MODE_INPUT_OUTPUT,
+        /* Explicitly off. An internal pull-up on a pin wired
+         * pin -> 220R -> LED -> GND sources ~70 uA, which is not enough to
+         * light an LED properly but is easily enough to make it glow faintly
+         * in a dim room. */
         .pull_up_en   = GPIO_PULLUP_DISABLE,
         .pull_down_en = GPIO_PULLDOWN_DISABLE,
         .intr_type    = GPIO_INTR_DISABLE,
@@ -101,12 +156,12 @@ static void gpio_init_outputs(void)
      * nonsense combination for a few milliseconds. */
     for (int a = 0; a < APP_COUNT; a++) {
         for (int l = 0; l < 3; l++) {
-            gpio_set_level(LAMP[a][l], 0);
+            lamp_write(LAMP[a][l], 0);
         }
     }
-    gpio_set_level(PIN_PED_RED, 0);
-    gpio_set_level(PIN_PED_GREEN, 0);
-    gpio_set_level(PIN_PROBE, 0);
+    lamp_write(PIN_PED_RED, 0);
+    lamp_write(PIN_PED_GREEN, 0);
+    lamp_write(PIN_PROBE, 0);
 }
 
 /* Drive all 14 lamps from one fsm_out_t. All lamps are active high
@@ -115,11 +170,11 @@ static void drive_lamps(const fsm_out_t *o)
 {
     for (int a = 0; a < APP_COUNT; a++) {
         for (int l = 0; l < 3; l++) {
-            gpio_set_level(LAMP[a][l], (o->veh[a] == l) ? 1 : 0);
+            lamp_write(LAMP[a][l], (o->veh[a] == l) ? 1 : 0);
         }
     }
-    gpio_set_level(PED_LAMP[0], (o->ped == LIGHT_RED)   ? 1 : 0);
-    gpio_set_level(PED_LAMP[1], (o->ped == LIGHT_GREEN) ? 1 : 0);
+    lamp_write(PED_LAMP[0], (o->ped == LIGHT_RED)   ? 1 : 0);
+    lamp_write(PED_LAMP[1], (o->ped == LIGHT_GREEN) ? 1 : 0);
 }
 
 /* ------------------------------------------------------------- lamp test   */
@@ -146,15 +201,15 @@ static void run_lamp_test(void)
 
     for (int a = 0; a < APP_COUNT; a++) {
         for (int l = 0; l < 3; l++) {
-            gpio_set_level(LAMP[a][l], 1);
+            lamp_write(LAMP[a][l], 1);
             vTaskDelay(pdMS_TO_TICKS(CFG_LAMP_TEST_MS));
-            gpio_set_level(LAMP[a][l], 0);
+            lamp_write(LAMP[a][l], 0);
         }
     }
     for (int i = 0; i < 2; i++) {
-        gpio_set_level(PED_LAMP[i], 1);
+        lamp_write(PED_LAMP[i], 1);
         vTaskDelay(pdMS_TO_TICKS(CFG_LAMP_TEST_MS));
-        gpio_set_level(PED_LAMP[i], 0);
+        lamp_write(PED_LAMP[i], 0);
     }
 
     /* A chirp at the end confirms the buzzer in the same pass. */
@@ -162,6 +217,70 @@ static void run_lamp_test(void)
 
     const uint32_t buckets[7] = CFG_TIMING_BUCKETS_US;
     timing_init(buckets, CFG_DEADLINE_MISS_US);
+}
+
+/* ------------------------------------------------------------- pin_dump   */
+
+/*
+ * The pin_dump diagnostic (host command {"t":"cmd","id":N,"cmd":"pin_dump"}).
+ *
+ * Runs on the REPORTING task (priority 2, core 0), not in the control loop.
+ * gpio_dump_io_configuration() writes a screenful to stdout, which is exactly
+ * the kind of thing a 10 ms control loop must never do, so the control task
+ * only sets a flag and this runs where printing is allowed.
+ *
+ * It prints two things:
+ *   1. our own commanded-vs-actual table, which is the fast answer, and
+ *   2. the IDF's full register dump: direction, pull-up/pull-down, drive
+ *      strength, open-drain, sleep settings and -- the one that matters for a
+ *      pin like IO18 that doubles as VSPI CLK -- whether the pad is on its
+ *      GPIO function or has been claimed by a peripheral through the GPIO
+ *      matrix.
+ *
+ * How to read the commanded-vs-actual column:
+ *   cmd 1, pad 1  lamp is meant to be lit, and is driven high. Normal.
+ *   cmd 0, pad 0  lamp is meant to be dark, and is driven low. Normal.
+ *   cmd 0, pad 1  WE are not driving it high but something is holding it up:
+ *                 an internal pull-up, or a peripheral on that pad. The
+ *                 register dump below says which.
+ *   cmd 1, pad 0  driven high but the pad is low: the pin is loaded down or
+ *                 damaged.
+ * A faint glow with cmd 0 and pad 0 is NOT the ESP32 sourcing current -- look
+ * at the breadboard for a sneak path instead.
+ */
+static void pin_dump_diag(void)
+{
+    const uint64_t mask = diag_mask();
+
+    printf("\n==== pin_dump: junction lamp pins ====\n");
+    printf("%-10s %5s  %-9s %-9s\n",
+           "lamp", "gpio", "commanded", "pad reads");
+
+    for (int a = 0; a < APP_COUNT; a++) {
+        for (int l = 0; l < 3; l++) {
+            const gpio_num_t pin   = LAMP[a][l];
+            const int        pad   = gpio_get_level(pin);
+            const unsigned   want  = s_commanded[pin];
+            printf("%-10s %5d  %-9u %-9d%s\n",
+                   LAMP_NAME[a][l], (int)pin, want, pad,
+                   (want == 0u && pad == 1)
+                       ? "   <-- HELD HIGH BY SOMETHING ELSE" : "");
+        }
+    }
+    printf("%-10s %5d  %-9u %-9d\n", "ped red", (int)PIN_PED_RED,
+           (unsigned)s_commanded[PIN_PED_RED], gpio_get_level(PIN_PED_RED));
+    printf("%-10s %5d  %-9u %-9d\n", "ped green", (int)PIN_PED_GREEN,
+           (unsigned)s_commanded[PIN_PED_GREEN], gpio_get_level(PIN_PED_GREEN));
+    printf("%-10s %5d  %-9s %-9d\n", "buzzer", (int)PIN_BUZZER,
+           "(LEDC)", gpio_get_level(PIN_BUZZER));
+
+    printf("\n---- gpio_dump_io_configuration ----\n");
+    const esp_err_t err = gpio_dump_io_configuration(stdout, mask);
+    if (err != ESP_OK) {
+        printf("gpio_dump_io_configuration failed: %d\n", (int)err);
+    }
+    printf("==== end pin_dump ====\n\n");
+    fflush(stdout);
 }
 
 /* ----------------------------------------------------------------- status  */
@@ -228,6 +347,15 @@ static bool handle_commands(uint32_t ms)
 
         case CMD_LAMP_TEST:
             lamp_test = true;
+            push_ack(cmd.id, true, NULL, ms);
+            break;
+
+        case CMD_PIN_DUMP:
+            /* Handed to the reporting task: it prints, so it must not run
+             * here. The junction keeps cycling throughout, which is
+             * deliberate -- we want the pins dumped in whatever state they
+             * are actually in, not in a state the diagnostic forced. */
+            rtstats_request_diag();
             push_ack(cmd.id, true, NULL, ms);
             break;
 
@@ -335,6 +463,9 @@ void lights_start(QueueHandle_t cmd_q, QueueHandle_t status_q,
     s_status_q = status_q;
 
     gpio_init_outputs();
+
+    /* The reporting task runs this when a pin_dump command arrives. */
+    rtstats_set_diag(pin_dump_diag);
 
     xTaskCreatePinnedToCore(lights_task, "lights", cfg->stack, NULL,
                             cfg->prio, NULL, cfg->core);

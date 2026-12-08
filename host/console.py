@@ -339,6 +339,7 @@ SHORTCUTS: dict[str, tuple[str, dict]] = {
     "f": ("load", {"load": "off"}),
     "z": ("reset_model", {}),
     "t": ("stats", {}),
+    "p": ("pin_dump", {}),
 }
 
 def help_text() -> str:
@@ -350,7 +351,7 @@ def help_text() -> str:
       {C.BOLD}2{C.RESET}  approaches N,E         {C.BOLD}3{C.RESET}  approaches N,E,S
       {C.BOLD}4{C.RESET}  approaches all         {C.BOLD}z{C.RESET}  reset_model (car)
       {C.BOLD}o{C.RESET}  load on                {C.BOLD}f{C.RESET}  load off
-      {C.BOLD}t{C.RESET}  stats now
+      {C.BOLD}t{C.RESET}  stats now              {C.BOLD}p{C.RESET}  pin_dump (junction)
 
     {C.BOLD}words{C.RESET}
       rt                     per-task CPU and stack

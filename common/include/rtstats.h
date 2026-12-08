@@ -25,3 +25,16 @@ void rtstats_start(QueueHandle_t status_q, const char *dev,
  * to be produced. */
 void rtstats_request_rt(void);
 void rtstats_request_stats(void);
+
+/*
+ * A board-specific diagnostic, run by the reporting task when asked.
+ *
+ * This hook exists so that a diagnostic which needs to PRINT can run at
+ * priority 2 on core 0 instead of inside a control task. The junction's
+ * pin_dump is the case in point: gpio_dump_io_configuration() writes a
+ * screenful to stdout, which is exactly what a 10 ms control loop must never
+ * do. The control task only sets a flag; the knowledge of which pins to dump
+ * stays in the board's own module.
+ */
+void rtstats_set_diag(void (*fn)(void));
+void rtstats_request_diag(void);
