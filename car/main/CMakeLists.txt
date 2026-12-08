@@ -5,13 +5,12 @@ idf_component_register(
         "sensor.c"
         "predict.c"
         "indicator.c"
-        "espnow_rx.c"
         "reset_button.c"
+        # espnow_rx.c is added at the connected-mode step.
     INCLUDE_DIRS "."
     REQUIRES
         common
         esp_driver_gpio
         esp_adc
         esp_timer
-        esp_wifi
 )

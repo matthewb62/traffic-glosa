@@ -66,7 +66,8 @@ typedef struct {
     union {
         struct { approach_t approach; light_t light; uint32_t remaining_ms; light_t ped; bool ped_waiting;
                  uint8_t n_active; bool rush, running, broadcast, load; uint32_t green_ms[APP_COUNT]; } state;
-        struct { light_t light; int32_t eta_green_ms; /* -1 = unknown */ uint8_t conf_pct; bool from_broadcast;
+        struct { approach_t watching; /* which approach this car is parked on */
+                 light_t light; int32_t eta_green_ms; /* -1 = unknown */ uint8_t conf_pct; bool from_broadcast;
                  uint16_t cycles; uint32_t cycle_ms; uint16_t raw[2]; } pred;
         struct { uint32_t id; bool ok; char err[24]; } ack;
         timing_stats_t stats;

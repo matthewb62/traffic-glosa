@@ -15,7 +15,10 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
 
-void rtstats_start(QueueHandle_t status_q, const char *dev);
+#include "task_cfg.h"
+
+void rtstats_start(QueueHandle_t status_q, const char *dev,
+                   const task_cfg_t *cfg);
 
 /* Called from a control task when a `stats` or `rt` command arrives. Sets a
  * flag and returns immediately -- the control task never waits for the report

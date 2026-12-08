@@ -1,2 +1,118 @@
-/* stub -- filled in at step timing */
+/*
+ * timing.c -- control-loop timing instrumentation (docs/DESIGN.md section 10).
+ *
+ * This is the project's timing evidence. The team chose software timing logs
+ * over a logic analyser, so these numbers are what gets shown in the
+ * interview: period min/avg/max, an 8-bucket histogram of the period, a
+ * deadline-miss counter, and the execution time of the loop body.
+ *
+ * Everything in the hot path (timing_tick_begin/end) is two esp_timer reads
+ * and some integer arithmetic. No locking, no formatting, no logging: it runs
+ * inside a 10 ms hard deadline and must not be the reason one is missed.
+ *
+ * Reading the counters from another task is done without a lock on purpose.
+ * The fields are 32-bit aligned words written only by the control loop, so
+ * the worst a concurrent read can do is mix two adjacent samples into one
+ * reporting-only message. Taking a mutex here would mean the control loop
+ * could be made to wait on the stats task, which is precisely the priority
+ * inversion the whole design is arranged to avoid.
+ */
+
 #include "timing.h"
+
+#include <string.h>
+
+#include "esp_timer.h"
+
+#define HIST_BUCKETS 8
+
+static struct {
+    uint32_t bucket_us[HIST_BUCKETS - 1];   /* ascending upper bounds */
+    uint32_t miss_us;
+
+    int64_t  last_begin_us;    /* start of the previous iteration */
+    int64_t  this_begin_us;    /* start of this iteration         */
+
+    uint32_t min_us, max_us;
+    uint64_t sum_us;           /* 64-bit: a 32-bit sum of 10 000 us samples
+                                * would wrap in about 12 hours */
+    uint32_t count;
+    uint32_t exec_max_us;
+    uint32_t misses;
+    uint32_t drops;
+    uint16_t hist[HIST_BUCKETS];
+    bool     load;
+} t;
+
+void timing_init(const uint32_t bucket_us[HIST_BUCKETS - 1], uint32_t miss_us)
+{
+    memset(&t, 0, sizeof(t));
+    memcpy(t.bucket_us, bucket_us, sizeof(t.bucket_us));
+    t.miss_us = miss_us;
+    t.min_us  = UINT32_MAX;
+}
+
+void timing_tick_begin(void)
+{
+    t.this_begin_us = esp_timer_get_time();
+
+    /* The first call has no previous iteration to measure against. */
+    if (t.last_begin_us != 0) {
+        const int64_t d = t.this_begin_us - t.last_begin_us;
+        const uint32_t period = (d > 0 && d < UINT32_MAX) ? (uint32_t)d : 0;
+
+        if (period > 0) {
+            if (period < t.min_us) { t.min_us = period; }
+            if (period > t.max_us) { t.max_us = period; }
+            t.sum_us += period;
+            t.count++;
+
+            if (period >= t.miss_us) {
+                t.misses++;
+            }
+
+            /* Linear scan of seven bounds: cheaper than it looks, and the
+             * branch predictor sees the same bucket almost every time. */
+            int b = HIST_BUCKETS - 1;
+            for (int i = 0; i < HIST_BUCKETS - 1; i++) {
+                if (period < t.bucket_us[i]) { b = i; break; }
+            }
+            if (t.hist[b] < UINT16_MAX) {
+                t.hist[b]++;
+            }
+        }
+    }
+    t.last_begin_us = t.this_begin_us;
+}
+
+void timing_tick_end(void)
+{
+    const int64_t d = esp_timer_get_time() - t.this_begin_us;
+    if (d > 0 && (uint32_t)d > t.exec_max_us) {
+        t.exec_max_us = (uint32_t)d;
+    }
+}
+
+void timing_get(timing_stats_t *out)
+{
+    memset(out, 0, sizeof(*out));
+
+    out->min_us      = (t.min_us == UINT32_MAX) ? 0 : t.min_us;
+    out->max_us      = t.max_us;
+    out->avg_us      = (t.count > 0) ? (uint32_t)(t.sum_us / t.count) : 0;
+    out->exec_max_us = t.exec_max_us;
+    out->misses      = t.misses;
+    out->drops       = t.drops;
+    out->load        = t.load;
+    memcpy(out->hist, t.hist, sizeof(out->hist));
+}
+
+void timing_set_load(bool on)
+{
+    t.load = on;
+}
+
+void timing_note_drop(void)
+{
+    t.drops++;
+}

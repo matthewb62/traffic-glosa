@@ -17,11 +17,16 @@
 #include "freertos/queue.h"
 
 #include "protocol.h"
+#include "task_cfg.h"
 
 /* Start the RX, TX and heartbeat tasks. `dev` is "junction" or "car" and is
  * stamped into every outgoing message. Must be called after mqtt_link_start()
- * so the heartbeat can report the real link state. */
-void comms_start(QueueHandle_t cmd_q, QueueHandle_t status_q, const char *dev);
+ * so the heartbeat can report the real link state.
+ *
+ * All three tasks run at `cfg`, which the board's main.c fills from its own
+ * config.h -- this component holds no priority numbers of its own. */
+void comms_start(QueueHandle_t cmd_q, QueueHandle_t status_q, const char *dev,
+                 const task_cfg_t *cfg);
 
 /* Send one already-formatted JSON line (no newline). Used by the stats task
  * for the `rt` message, which is built as text rather than as a struct.
