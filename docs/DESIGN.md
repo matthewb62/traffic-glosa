@@ -105,7 +105,7 @@ One approach is green at a time, in the fixed order **N → E → S → W**, ski
 
 ## 7. Protocol
 
-- Newline-delimited JSON over USB serial (UART0, 115200 baud), at most 256 bytes a line. UART0 is also the log console: **every protocol line starts with `{`**, and the host ignores all other lines.
+- Newline-delimited JSON over USB serial (UART0, 115200 baud), at most 256 bytes a line. **Exception:** `rt` carries one object per task and is allowed up to 1024 bytes (`PROTO_RT_LINE_MAX`); every other message fits in 256 (`PROTO_LINE_MAX`). UART0 is also the log console: **every protocol line starts with `{`**, and the host ignores all other lines.
 - The same JSON goes to MQTT.
 - Every message has `t` (type), `dev` (`junction` or `car`), `seq` and `ms` (uptime).
 - Every host command has an `id`, and the device always replies `ack` with the same `id`, `ok`, and `err` when not ok.
@@ -120,10 +120,12 @@ One approach is green at a time, in the fixed order **N → E → S → W**, ski
 | Either → host | `ack` | `{"t":"ack","dev":"junction","id":7,"ok":true}` |
 | Either → host | `stats` | `{"t":"stats","dev":"junction","period_us":{"min":9990,"avg":10000,"max":10042},"exec_us":{"max":38},"misses":0,"drops":0,"load":true,"hist":[0,0,5210,3,0,0,0,0]}`. Every 1 s, and on request |
 | Either → host | `rt` | `{"t":"rt","dev":"junction","tasks":[{"name":"lights","prio":10,"core":1,"cpu":0.4,"stack_free":1820}]}`. From `vTaskGetRunTimeStats` + `uxTaskGetStackHighWaterMark`. On request |
-| Host → junction | `cmd` | `start`, `stop`, `set_timing` (`approach`, `green_ms`), `set_approaches` (`n` 2–4), `mode` (`normal`/`rush`), `broadcast` (`on`/`off`), `load` (`on`/`off`), `stats`, `rt` |
+| Host → junction | `cmd` | `start`, `stop`, `set_timing` (`approach`, `green_ms`), `set_approaches` (`n` 2–4), `mode` (`normal`/`rush`), `broadcast` (`on`/`off`), `load` (`on`/`off`), `stats`, `rt`, `lamp_test` |
 | Host → car | `cmd` | `start`, `stop`, `reset_model`, `stats`, `rt` |
 
 Example command: `{"t":"cmd","id":7,"cmd":"set_timing","approach":"S","green_ms":8000}`
+
+`lamp_test` (`{"t":"cmd","id":1,"cmd":"lamp_test"}`) is a bench diagnostic: it stops the junction, lights all 14 lamps in turn for 300 ms each (N, E, S, W, then pedestrian red and green), chirps the buzzer, and resets the timing counters. It runs inside the control task — a diagnostic driven from another task would be fighting the control task for the same GPIOs — so it blocks the control loop for about 4.8 s. That is acceptable only because it is reachable solely by explicit host command, is acked before it starts, and stops the junction first.
 
 MQTT topics (to confirm with the lecturer): `cs4447/<team>/<dev>/telemetry` (publish) and `cs4447/<team>/<dev>/cmd` (subscribe). Commands arriving by MQTT go into the same command queue as serial ones.
 
@@ -135,7 +137,8 @@ typedef enum { LIGHT_RED, LIGHT_AMBER, LIGHT_GREEN } light_t;
 
 typedef enum {
     CMD_START, CMD_STOP, CMD_SET_TIMING, CMD_SET_APPROACHES, CMD_MODE,
-    CMD_BROADCAST, CMD_LOAD, CMD_STATS, CMD_RT, CMD_RESET_MODEL
+    CMD_BROADCAST, CMD_LOAD, CMD_STATS, CMD_RT, CMD_RESET_MODEL,
+    CMD_LAMP_TEST
 } cmd_type_t;
 
 typedef struct {
@@ -159,7 +162,8 @@ typedef struct {
     union {
         struct { approach_t approach; light_t light; uint32_t remaining_ms; light_t ped; bool ped_waiting;
                  uint8_t n_active; bool rush, running, broadcast, load; uint32_t green_ms[APP_COUNT]; } state;
-        struct { light_t light; int32_t eta_green_ms; /* -1 = unknown */ uint8_t conf_pct; bool from_broadcast;
+        struct { approach_t watching; /* which approach this car is parked on */
+                 light_t light; int32_t eta_green_ms; /* -1 = unknown */ uint8_t conf_pct; bool from_broadcast;
                  uint16_t cycles; uint32_t cycle_ms; uint16_t raw[2]; } pred;
         struct { uint32_t id; bool ok; char err[24]; } ack;
         timing_stats_t stats;
@@ -182,27 +186,33 @@ typedef struct __attribute__((packed)) {   // junction -> car over ESP-NOW
 } espnow_phase_t;
 ```
 
-The `rt` message is built as text straight from the runtime-stats output in the low-priority stats task; it needs no struct.
+The `rt` message is built as text straight from the runtime-stats output in the low-priority stats task; it needs no struct. It is sent with `comms_send_line()` rather than through `status_q`, because an `rt` line can be four times `PROTO_LINE_MAX` and `status_msg_t` is a fixed-size queue item.
+
+`eta_green_ms` is `-1` in the struct and `null` on the wire. The dashboard has to distinguish "don't know" from "go now", and a bare `-1` would be a trap for whoever reads the field next.
 
 ## 9. Modules, queues, tasks
 
 Each board's `main.c` creates the queues, passes them in, and creates every task, so priorities live in one place. No globals cross module boundaries.
 
+Shared modules in `common/` are told their priority, core and stack through a `task_cfg_t` (`common/include/task_cfg.h`) that `main.c` fills from the board's own `config.h`. That is why their `_start()` functions take an extra argument: the `common` component deliberately contains no priority, core or stack number of its own, so each board's whole schedule stays readable in its own `main.c` rather than being split across a shared library.
+
 | Module | Public functions |
 | --- | --- |
 | `common/protocol` | JSON ⇄ structs (`cJSON`) |
-| `common/comms` | `void comms_start(QueueHandle_t cmd_q, QueueHandle_t status_q, const char *dev)`: UART RX/TX tasks, heartbeat, forwards status to MQTT |
+| `common/comms` | `void comms_start(QueueHandle_t cmd_q, QueueHandle_t status_q, const char *dev, const task_cfg_t *cfg)`: UART RX/TX tasks, heartbeat, forwards status to MQTT. Also `comms_send_line()` for pre-formatted lines (`rt`) |
 | `common/mqtt_link` | WiFi + MQTT task, an offline ring buffer (e.g. 64 messages, oldest dropped), reconnect with backoff, and commands into `cmd_q` |
 | `junction/lights_fsm` | **Pure logic, no FreeRTOS:** `fsm_init`, `fsm_tick(ms)`, `fsm_command(...)`, `fsm_request_crossing`, `fsm_outputs(...)` |
-| `junction/lights` | `void lights_start(QueueHandle_t cmd_q, QueueHandle_t status_q)`: the 10 ms control task driving GPIOs from the FSM |
+| `junction/lights` | `void lights_start(QueueHandle_t cmd_q, QueueHandle_t status_q, const task_cfg_t *cfg)`: the 10 ms control task driving GPIOs from the FSM |
 | `junction/pedestrian` | `void pedestrian_start(void)`: ISR → task notification → debounce → `lights_request_crossing()` |
-| `junction/buzzer` | LEDC beep patterns |
-| `junction/timing` | Records the control-loop period and execution time; `timing_get(timing_stats_t*)` |
+| `common/buzzer` | The LEDC primitive: `buzzer_init()`, `buzzer_set()`. Shared, because both boards have a buzzer wired identically |
+| `junction/buzzer_pattern` | The junction's beep *pattern*: crossing beeps, derived from the FSM phase inside the control tick, plus the lamp-test chirp |
+| `common/timing` | Records a periodic loop's period and execution time; `timing_get(timing_stats_t*)`. In `common/`, not `junction/`, because the car's 10 ms sensor loop needs identical instrumentation — the bucket bounds and the deadline are passed in from each board's `config.h` via `timing_init()`, so this module holds no timing constants of its own |
+| `common/rtstats` | The reporting task: `stats` every 1 s, `rt` on request. `rtstats_request_stats()` / `rtstats_request_rt()` are called from a control task and only set a flag |
 | `junction/espnow_tx` | Broadcasts `espnow_phase_t` at 5 Hz when broadcast is on |
 | `junction/load` | Priority-1 CPU hog, toggled by `load on/off` |
-| `car/sensor` | `void sensor_start(QueueHandle_t event_q)` |
+| `car/sensor` | `void sensor_start(QueueHandle_t event_q, const task_cfg_t *cfg)`, plus `sensor_get_raw()` / `sensor_get_thresholds()` |
 | `car/predict_model` | **Pure logic, no FreeRTOS** |
-| `car/predict` | `predict_start(event_q, cmd_q, status_q)`, `bool predict_get(light_t*, int32_t *eta_ms, uint8_t *conf_pct)` |
+| `car/predict` | `predict_start(event_q, cmd_q, status_q, cfg)`, `bool predict_get(light_t*, int32_t *eta_ms, uint8_t *conf_pct)`, `predict_reset_model()` |
 | `car/indicator` | LEDs + buzzer countdown; polls `predict_get()` every 100 ms |
 | `car/espnow_rx` | Receives `espnow_phase_t` and timestamps it |
 | `car/reset_button` | ISR → notification → `predict` reset |
@@ -260,7 +270,10 @@ The team decided to use software timing logs instead of a logic analyser; say so
 
 ## 12. Conventions
 
-- ESP-IDF **v6.1**, target `esp32`. In IDF v6 the drivers are separate components: `esp_driver_gpio`, `esp_driver_uart`, `esp_driver_ledc`, `esp_adc`, `esp_timer`, `esp_wifi`, `mqtt`, `json` (cJSON), `nvs_flash`, `esp_netif`, `esp_event`.
+- ESP-IDF **v6.1**, target `esp32`. In IDF v6 the drivers are separate components: `esp_driver_gpio`, `esp_driver_uart`, `esp_driver_ledc`, `esp_adc`, `esp_timer`, `esp_wifi`, `nvs_flash`, `esp_netif`, `esp_event`.
+- **cJSON and esp-mqtt are NOT core components in v6.1.** Both moved to the component registry, so they are declared in `common/idf_component.yml` as `espressif/cjson` and `espressif/mqtt` and downloaded into `managed_components/` on the first build of each board — which therefore needs network access. `dependencies.lock` is committed so the whole team builds the same versions.
+- Periodic tasks use **`xTaskDelayUntil()`**, not `vTaskDelayUntil()`. The latter is a backward-compatibility macro that needs `configENABLE_BACKWARD_COMPATIBILITY`, which is off by default in v6.1.
+- `rt` is built from `uxTaskGetSystemState()` rather than the `vTaskGetRunTimeStats()` text the spec names, because the formatted version loses the per-task core and pre-rounds the percentages. Core affinity comes from `xTaskGetCoreID()`, not `TaskStatus_t::xCoreID`, which only exists when `configTASKLIST_INCLUDE_COREID` is set.
 - Pins only in `pins.h`; timings, priorities, cores, stack sizes and queue lengths only in `config.h`.
 - `sdkconfig.defaults` per board: FreeRTOS run-time stats + trace facility on, a 1000 Hz tick (finer timing), and the stack overflow check.
 - WiFi SSID/password and MQTT URI/user/pass/team name go in a Kconfig menu with **empty defaults**, never committed.
@@ -275,11 +288,12 @@ traffic-glosa/
 ├── CLAUDE.md
 ├── README.md                  setup, build, flash, run dashboard, demo script
 ├── common/                    ESP-IDF component used by both boards
-│   ├── include/protocol.h
-│   ├── protocol.c  comms.c  mqtt_link.c  Kconfig  CMakeLists.txt
+│   ├── include/ protocol.h comms.h mqtt_link.h timing.h rtstats.h buzzer.h task_cfg.h
+│   ├── protocol.c  comms.c  mqtt_link.c  timing.c  rtstats.c  buzzer.c
+│   ├── Kconfig  CMakeLists.txt  idf_component.yml
 ├── junction/                  ESP-IDF project
 │   ├── CMakeLists.txt  sdkconfig.defaults
-│   └── main/ main.c lights.c lights_fsm.c pedestrian.c buzzer.c timing.c espnow_tx.c load.c pins.h config.h CMakeLists.txt
+│   └── main/ main.c lights.c lights_fsm.c pedestrian.c buzzer_pattern.c espnow_tx.c load.c pins.h config.h CMakeLists.txt
 ├── car/                       ESP-IDF project
 │   ├── CMakeLists.txt  sdkconfig.defaults
 │   └── main/ main.c sensor.c predict.c predict_model.c indicator.c espnow_rx.c reset_button.c pins.h config.h CMakeLists.txt
