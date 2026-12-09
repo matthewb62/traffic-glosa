@@ -1,11 +1,10 @@
 <!DOCTYPE html>
 <!--
-  traffic-glosa dashboard (docs/DESIGN.md section 11).
+  traffic-glosa dashboard.
 
-  Vanilla HTML, CSS, JS and inline SVG. No build step, no framework, and
-  deliberately NO CDN of any kind: the interview room may be offline, and a
-  dashboard that needs the internet to draw a chart is a dashboard that fails
-  in front of the examiners. Everything is served from host/static/.
+  Two tabs. Junction is the map and one number; Engineering is everything an
+  engineer needs and nobody else does. Vanilla HTML/CSS/JS and inline SVG, no
+  build step and deliberately no CDN: the interview room may be offline.
 -->
 <html lang="en">
 <head>
@@ -14,153 +13,126 @@
 <title>traffic-glosa</title>
 <link rel="stylesheet" href="/static/style.css">
 </head>
-<body>
+<body data-tab="junction">
 
-<header id="topbar">
-  <div class="brand">
-    <span class="dot-live" id="wsDot"></span>
-    <strong>traffic&#8209;glosa</strong>
-    <span class="sub">GLOSA at unconnected junctions &mdash; CS4447</span>
+<nav id="tabs">
+  <button class="tab" data-tab="junction" aria-current="true">Junction</button>
+  <button class="tab" data-tab="engineering">Engineering</button>
+
+  <div id="conn">
+    <span class="cdot" id="connJunction" tabindex="0"></span>
+    <span class="cdot" id="connCar" tabindex="0"></span>
   </div>
+</nav>
 
-  <div class="badges" id="badges">
-    <!-- per-board connection badges, built by app.js -->
+<!-- ===================== Junction ===================== -->
+<section id="viewJunction" class="view">
+  <svg id="map" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid meet"></svg>
+
+  <!-- the one card: countdown, source, advice. Nothing else. -->
+  <div id="card">
+    <div id="countdown">&ndash;</div>
+    <div id="source" class="pill">learned</div>
+    <div id="advice">Waiting for the junction</div>
   </div>
+</section>
 
-  <div class="topright">
-    <span class="hint"><kbd>P</kbd> presentation</span>
-  </div>
-</header>
+<footer id="bar">
+  <button class="big" id="btnRun"       data-dev="junction"><b>Start</b><i>stopped</i></button>
+  <button class="big" id="btnBroadcast" data-dev="junction"><b>Broadcast</b><i>on</i></button>
+  <button class="big" id="btnLoad"      data-dev="junction"><b>Load</b><i>off</i></button>
+  <button class="big" id="btnReset"     data-dev="car"><b>Reset car</b><i>clear model</i></button>
+</footer>
 
-<main id="layout">
+<!-- =================== Engineering ==================== -->
+<section id="viewEngineering" class="view">
+  <div class="grid">
 
-  <!-- ============================ left panel ========================= -->
-  <aside class="panel" id="panelLeft">
-
-    <section class="card" id="cardTiming">
-      <h2>Control loop <span class="tag" id="timingTag">junction</span></h2>
-
-      <div class="bigrow">
-        <div class="bignum">
-          <span id="missCount" class="num ok">0</span>
-          <span class="lbl">deadline misses</span>
-        </div>
-        <div class="loadflag" id="loadFlag" hidden>LOAD ON</div>
+    <article class="card2">
+      <h2>Timing</h2>
+      <div class="kv">
+        <div><span id="eMisses" class="k">0</span><span class="u">misses</span></div>
+        <div><span id="eAvg" class="k">&ndash;</span><span class="u">avg period</span></div>
+        <div><span id="eMax" class="k">&ndash;</span><span class="u">max period</span></div>
+        <div><span id="eExec" class="k">&ndash;</span><span class="u">max exec</span></div>
       </div>
+      <svg id="periodChart" viewBox="0 0 420 150" preserveAspectRatio="none"></svg>
+      <svg id="histChart" viewBox="0 0 420 96" preserveAspectRatio="none"></svg>
+      <p class="note" id="loadNote">Load off</p>
+    </article>
 
-      <div class="chartwrap">
-        <svg id="periodChart" viewBox="0 0 320 130" preserveAspectRatio="none"
-             role="img" aria-label="control loop period over time"></svg>
-      </div>
-      <div class="legend">
-        <span><i class="sw max"></i>max</span>
-        <span><i class="sw avg"></i>avg</span>
-        <span><i class="sw min"></i>min</span>
-        <span><i class="sw dl"></i>11 ms deadline</span>
-      </div>
-
-      <div class="statgrid">
-        <div><span class="lbl">min</span><span id="pMin">&ndash;</span></div>
-        <div><span class="lbl">avg</span><span id="pAvg">&ndash;</span></div>
-        <div><span class="lbl">max</span><span id="pMax">&ndash;</span></div>
-        <div><span class="lbl">exec max</span><span id="pExec">&ndash;</span></div>
-      </div>
-
-      <h3>Period histogram</h3>
-      <div class="chartwrap short">
-        <svg id="histChart" viewBox="0 0 320 92" preserveAspectRatio="none"
-             role="img" aria-label="period histogram"></svg>
-      </div>
-    </section>
-
-    <section class="card">
-      <h2>Resources <span class="tag" id="rtTag">&mdash;</span></h2>
-      <div class="rtwrap">
+    <article class="card2">
+      <h2>Resources</h2>
+      <div class="scroll">
         <table id="rtTable">
-          <thead><tr><th>task</th><th>pri</th><th>core</th><th>CPU</th><th>stack</th></tr></thead>
-          <tbody><tr><td colspan="5" class="muted">press <b>rt</b> below</td></tr></tbody>
+          <thead><tr><th>Task</th><th>Pri</th><th>Core</th><th>CPU</th><th>Stack</th></tr></thead>
+          <tbody><tr><td colspan="5" class="dim">Request rt below</td></tr></tbody>
         </table>
       </div>
-    </section>
-  </aside>
+    </article>
 
-  <!-- ============================ hero =============================== -->
-  <section id="hero">
-    <svg id="junctionSvg" viewBox="0 0 1000 1000" preserveAspectRatio="xMidYMid meet"
-         role="img" aria-label="bird's eye view of the junction"></svg>
-  </section>
-
-  <!-- ============================ right panel ======================== -->
-  <aside class="panel" id="panelRight">
-
-    <section class="card" id="cardControls">
+    <article class="card2">
       <h2>Controls</h2>
+      <div class="scroll">
+        <h3>Junction</h3>
+        <div class="row">
+          <button data-dev="junction" data-cmd="start">Start</button>
+          <button data-dev="junction" data-cmd="stop">Stop</button>
+        </div>
+        <div class="row">
+          <button data-dev="junction" data-cmd="mode" data-args='{"mode":"normal"}'>Normal</button>
+          <button data-dev="junction" data-cmd="mode" data-args='{"mode":"rush"}'>Rush</button>
+        </div>
+        <div class="row">
+          <button data-dev="junction" data-cmd="set_approaches" data-args='{"n":2}'>2 approaches</button>
+          <button data-dev="junction" data-cmd="set_approaches" data-args='{"n":3}'>3</button>
+          <button data-dev="junction" data-cmd="set_approaches" data-args='{"n":4}'>4</button>
+        </div>
+        <div class="row">
+          <button data-dev="junction" data-cmd="broadcast" data-args='{"broadcast":"on"}'>Broadcast on</button>
+          <button data-dev="junction" data-cmd="broadcast" data-args='{"broadcast":"off"}'>off</button>
+        </div>
+        <div class="row">
+          <button data-dev="junction" data-cmd="load" data-args='{"load":"on"}'>Load on</button>
+          <button data-dev="junction" data-cmd="load" data-args='{"load":"off"}'>off</button>
+        </div>
 
-      <h3>Junction</h3>
-      <div class="btnrow">
-        <button data-dev="junction" data-cmd="start">start</button>
-        <button data-dev="junction" data-cmd="stop" class="warn">stop</button>
-      </div>
-      <div class="btnrow">
-        <button data-dev="junction" data-cmd="mode" data-args='{"mode":"normal"}'>normal</button>
-        <button data-dev="junction" data-cmd="mode" data-args='{"mode":"rush"}'>rush</button>
-      </div>
-      <div class="btnrow">
-        <button data-dev="junction" data-cmd="set_approaches" data-args='{"n":2}'>2 appr</button>
-        <button data-dev="junction" data-cmd="set_approaches" data-args='{"n":3}'>3 appr</button>
-        <button data-dev="junction" data-cmd="set_approaches" data-args='{"n":4}'>4 appr</button>
-      </div>
-      <div class="btnrow">
-        <button data-dev="junction" data-cmd="broadcast" data-args='{"broadcast":"on"}'
-                class="good">broadcast on</button>
-        <button data-dev="junction" data-cmd="broadcast" data-args='{"broadcast":"off"}'
-                class="key">broadcast off</button>
-      </div>
-      <div class="btnrow">
-        <button data-dev="junction" data-cmd="load" data-args='{"load":"on"}'>load on</button>
-        <button data-dev="junction" data-cmd="load" data-args='{"load":"off"}'>load off</button>
-      </div>
+        <h3>Green time</h3>
+        <div id="sliders"></div>
 
-      <h3>Green time</h3>
-      <div id="sliders"><!-- built by app.js --></div>
+        <h3>Diagnostics</h3>
+        <div class="row">
+          <button data-dev="junction" data-cmd="lamp_test">Lamp test</button>
+          <button data-dev="junction" data-cmd="pin_dump">Pin dump</button>
+        </div>
+        <div class="row">
+          <button data-dev="junction" data-cmd="stats">Stats</button>
+          <button data-dev="junction" data-cmd="rt">rt</button>
+        </div>
 
-      <h3>Diagnostics</h3>
-      <div class="btnrow">
-        <button data-dev="junction" data-cmd="lamp_test">lamp test</button>
-        <button data-dev="junction" data-cmd="pin_dump">pin dump</button>
+        <h3>Car</h3>
+        <div class="row">
+          <button data-dev="car" data-cmd="start">Start</button>
+          <button data-dev="car" data-cmd="stop">Stop</button>
+          <button data-dev="car" data-cmd="reset_model">Reset model</button>
+        </div>
+        <div class="row">
+          <button data-dev="car" data-cmd="stats">Stats</button>
+          <button data-dev="car" data-cmd="rt">rt</button>
+        </div>
       </div>
-      <div class="btnrow">
-        <button data-dev="junction" data-cmd="stats">stats</button>
-        <button data-dev="junction" data-cmd="rt">rt</button>
-      </div>
+    </article>
 
-      <h3>Car</h3>
-      <div class="btnrow">
-        <button data-dev="car" data-cmd="start">start</button>
-        <button data-dev="car" data-cmd="stop" class="warn">stop</button>
-        <button data-dev="car" data-cmd="reset_model" class="key">reset model</button>
-      </div>
-      <div class="btnrow">
-        <button data-dev="car" data-cmd="stats">stats</button>
-        <button data-dev="car" data-cmd="rt">rt</button>
-      </div>
-    </section>
+    <article class="card2">
+      <h2>Log <input id="logFilter" type="text" placeholder="filter" spellcheck="false"></h2>
+      <label class="chk"><input type="checkbox" id="logShowAll"> Include heartbeats and predictions</label>
+      <div id="logBody" class="scroll log"></div>
+    </article>
 
-    <section class="card" id="cardLog">
-      <h2>
-        Log
-        <button id="logToggle" class="mini" aria-expanded="true">hide</button>
-      </h2>
-      <div class="logfilter">
-        <input id="logFilter" type="text" placeholder="filter, e.g. ack / pred / err" spellcheck="false">
-        <label class="chk"><input type="checkbox" id="logShowAll"> all traffic</label>
-      </div>
-      <div id="logBody" class="logbody"></div>
-    </section>
-  </aside>
-</main>
+  </div>
+</section>
 
-<div id="toast" class="toast" hidden></div>
+<div id="toast" hidden></div>
 
 <script src="/static/charts.js"></script>
 <script src="/static/junction.js"></script>

@@ -69,35 +69,34 @@ fails to open it.
 
 ### Using it
 
-| Key | Does |
-| --- | --- |
-| `P` | presentation mode &mdash; hides the side panels, junction view full-screen |
-| `F` | browser full-screen (stack with `P` for a projector) |
+Two tabs, top-left.
 
-The centre is a bird's-eye crossroads matching the layout on the desk: N top,
-E right, S bottom, W left. Our car waits at the South stop line and drives off
-when its light goes green. Above right is its HUD: the countdown to South
-green, a confidence ring, and the badge that reads **CONNECTED** or
-**LEARNED**.
+**Junction** (default) is the map and one number. The crossroads fills the
+screen, oriented like the boards on the desk: north up, east right, south
+down, west left. Four signal dots, one per approach, each placed where a
+driver on that approach would see it. Our car waits at the south stop line
+and pulls away when its light goes green. Arms not in the rotation are dimmed.
 
-**The key demo moment:** with the junction broadcasting, an animated link runs
-from the junction to the car and the badge reads CONNECTED. Press
-`broadcast off` and the link fades, the badge flips to LEARNED &mdash; and the
-countdown barely moves, because the car has been learning the whole time it
-was being told the answer. That is the whole pitch in one gesture.
+Beside the car, one card: the countdown to south green, a pill reading
+**Connected** or **Learned**, and one line of advice. Nothing else.
 
-Left panel is the real-time evidence, built to be screenshotted for the
-slides: control-loop period min/avg/max with the 11 ms deadline drawn on the
-chart, a log-scaled period histogram, a big deadline-miss counter, and the
-whole card turns amber while the load hog is running so a capture cannot be
-mistaken for an idle one. Below it the `rt` table &mdash; press **rt** to fill
-it &mdash; showing CPU per task with priority and core.
+**The key demo moment:** with the junction broadcasting, a line runs from the
+junction to the car and the pill reads Connected. Press **Broadcast** and the
+line fades out, the pill flips to Learned &mdash; and the countdown barely
+moves, because the car has been learning the whole time it was being told the
+answer.
 
-Right panel is every command, each button flashing green or red with its ack,
-plus per-approach green-time sliders (sent on release, not while dragging),
-connection badges that go red after 3 s with no heartbeat, and a filterable
-log. The log hides heartbeats and the 5 Hz prediction stream unless you tick
-**all traffic**.
+Four buttons along the bottom: Start/Stop, Broadcast, Load, Reset car. Each
+shows the junction's real state, not what was last asked for, and confirms
+quietly when the board acks.
+
+Two dots top-right are the boards' connection: green is fine, red means no
+serial or no heartbeat for 3 s. Hover for the detail.
+
+**Engineering** is four cards: Timing (period chart with the 11 ms deadline
+drawn, a log-scaled histogram and the miss count), Resources (the `rt` table),
+Controls (every command, including the green-time sliders) and Log (filterable,
+hiding heartbeats and the 5 Hz prediction stream unless you ask for them).
 
 ### If it does not work
 
