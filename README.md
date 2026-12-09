@@ -27,6 +27,88 @@ make              # or ./run_tests.sh on a machine with no make
 See `test/README.md` for what each suite covers and which real bugs they
 caught.
 
+## Web dashboard
+
+The demo and presentation surface. `console.py` is still the bench tool for
+poking at a board; this is what goes on the projector.
+
+### Install, once
+
+```powershell
+python -m pip install -r host\requirements.txt
+```
+
+That needs the internet **once**. Running does not: the dashboard serves
+everything from `host\static\` with no CDN, no web fonts and no build step,
+because the interview room may be offline.
+
+### Run
+
+```powershell
+# real hardware
+python host\server.py --junction COM5 --car COM4
+
+# no hardware at all -- built-in fake junction and car
+python host\server.py --demo
+
+# record a session while demoing on real boards
+python host\server.py --junction COM5 --car COM4 --record session.jsonl
+
+# play that session back -- the backup demo if hardware misbehaves
+python host\server.py --replay session.jsonl
+```
+
+It prints the URL to open. Default `http://localhost:8000/`; `--port` changes
+it. Ports auto-detect if you omit `--junction`/`--car`, but the two boards are
+identical CH340 bridges with nothing to tell them apart, so it guesses and
+says which guess it made &mdash; check it, or pass them explicitly.
+
+**You can run the dashboard and `console.py` at the same time, but not on the
+same port.** Windows gives one process exclusive access, so the second one
+fails to open it.
+
+### Using it
+
+| Key | Does |
+| --- | --- |
+| `P` | presentation mode &mdash; hides the side panels, junction view full-screen |
+| `F` | browser full-screen (stack with `P` for a projector) |
+
+The centre is a bird's-eye crossroads matching the layout on the desk: N top,
+E right, S bottom, W left. Our car waits at the South stop line and drives off
+when its light goes green. Above right is its HUD: the countdown to South
+green, a confidence ring, and the badge that reads **CONNECTED** or
+**LEARNED**.
+
+**The key demo moment:** with the junction broadcasting, an animated link runs
+from the junction to the car and the badge reads CONNECTED. Press
+`broadcast off` and the link fades, the badge flips to LEARNED &mdash; and the
+countdown barely moves, because the car has been learning the whole time it
+was being told the answer. That is the whole pitch in one gesture.
+
+Left panel is the real-time evidence, built to be screenshotted for the
+slides: control-loop period min/avg/max with the 11 ms deadline drawn on the
+chart, a log-scaled period histogram, a big deadline-miss counter, and the
+whole card turns amber while the load hog is running so a capture cannot be
+mistaken for an idle one. Below it the `rt` table &mdash; press **rt** to fill
+it &mdash; showing CPU per task with priority and core.
+
+Right panel is every command, each button flashing green or red with its ack,
+plus per-approach green-time sliders (sent on release, not while dragging),
+connection badges that go red after 3 s with no heartbeat, and a filterable
+log. The log hides heartbeats and the 5 Hz prediction stream unless you tick
+**all traffic**.
+
+### If it does not work
+
+| Symptom | Cause |
+| --- | --- |
+| Page loads but no data, badges red | Nothing on the serial ports. Check `--junction`/`--car`, and close `console.py` or `idf.py monitor` first. |
+| `ModuleNotFoundError: fastapi` | `pip install -r host\requirements.txt` not run. |
+| Page loads, everything stays blank in `--demo` | A WebSocket problem. `websockets` must be installed &mdash; it is in `requirements.txt`, but uvicorn does not pull it in by itself. |
+| Buttons do nothing in `--replay` | Correct: a recording cannot respond. They come back acked `err:"replay"`. |
+| Car badge never says CONNECTED | Boards on different WiFi channels, or `broadcast off`. See the channel constraint above. |
+
 ## How to flash and test
 
 ### 0. Prerequisites, once per machine
@@ -262,8 +344,6 @@ everything that is not JSON.
 Deliberately deferred so the hardware could be brought up first. None of it
 requires changing what is already written:
 
-- **Web dashboard** (`host/`) — FastAPI + WebSocket server and a single-page
-  front end, including a `--demo` mode with fake devices.
 - **WiFi + MQTT** (`common/mqtt_link.c` is a documented placeholder) —
   telemetry to `cs4447/<team>/<dev>/telemetry`, commands from `.../cmd`, a
   64-message offline ring buffer and reconnect with backoff. Broker details
