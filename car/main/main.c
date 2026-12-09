@@ -18,6 +18,11 @@
  *
  *   predict task --predict_get()--> indicator task (prio 5, core 1) --> LEDs
  *
+ *   junction --ESP-NOW--> rx callback (WiFi task, core 0) --> predict task
+ *   The predictor prefers a broadcast under 1 s old and otherwise uses what
+ *   it learned, so unplugging the junction's broadcast is a visible, instant
+ *   fallback rather than a failure.
+ *
  * event_q is the car's third queue and is one-directional by design: the
  * sensor task must never be made to wait on the predictor, so it pushes with
  * timeout 0 and counts drops.
@@ -31,6 +36,7 @@
 
 #include "comms.h"
 #include "config.h"
+#include "espnow_rx.h"
 #include "indicator.h"
 #include "mqtt_link.h"
 #include "predict.h"
@@ -89,6 +95,11 @@ void app_main(void)
     /* --- comms core (core 0) ----------------------------------------- */
 
     mqtt_link_start(cmd_q, DEV_NAME);
+
+    /* Connected mode. No task: ESP-NOW delivers into a callback on the WiFi
+     * task and the predictor polls the result. Must follow
+     * mqtt_link_start(), which brings the WiFi driver up. */
+    espnow_rx_start();
 
     const task_cfg_t comms_cfg = {
         .prio  = CFG_PRIO_COMMS,

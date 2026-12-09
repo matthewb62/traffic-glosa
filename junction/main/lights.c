@@ -36,6 +36,7 @@
 
 #include "buzzer_pattern.h"
 #include "config.h"
+#include "espnow_tx.h"
 #include "lights_fsm.h"
 #include "load.h"
 #include "pins.h"
@@ -569,13 +570,44 @@ static void lights_task(void *arg)
         drive_lamps(&out);
         buzzer_pattern_tick(&out, CFG_CONTROL_PERIOD_MS);
 
-        /* 5. Timing probe: one toggle per tick, so a scope on IO2 shows a
+        /* 5. Connected mode: hand the phase to the broadcaster. Builds the
+         * packet here, in the one task that owns the FSM, and hands it over
+         * with a non-blocking mailbox write -- see espnow_tx.c for why it
+         * cannot be a mutex. Done every tick regardless of whether broadcast
+         * is on, so switching it on mid-demo takes effect immediately. */
+        espnow_phase_t phase = {
+            .version      = ESPNOW_PHASE_VERSION,
+            .approach     = (uint8_t)out.approach,
+            .light        = (uint8_t)out.light,
+            .remaining_ms = out.remaining_ms,
+            .seq          = 0,   /* stamped by espnow_tx at transmission */
+        };
+        /*
+         * Via a local array, not fsm_green_in_ms(phase.green_in_ms) directly.
+         * espnow_phase_t is __attribute__((packed)) so that its layout is the
+         * wire format, and that puts green_in_ms at byte offset 7 -- not a
+         * 4-byte boundary. Handing that address to a function expecting a
+         * normal int32_t array would have it doing unaligned 32-bit writes,
+         * which on Xtensa traps into the alignment exception handler rather
+         * than just being slow. Writing to an aligned local and memcpy()ing
+         * in is correct and costs 16 bytes of stack. The compiler catches
+         * this one for us (-Werror=address-of-packed-member); it is worth
+         * knowing about because the same trap applies to any pointer taken
+         * into a packed struct.
+         */
+        int32_t green_in[APP_COUNT];
+        fsm_green_in_ms(green_in);
+        memcpy(phase.green_in_ms, green_in, sizeof(green_in));
+
+        espnow_tx_publish(&phase, out.broadcast);
+
+        /* 6. Timing probe: one toggle per tick, so a scope on IO2 shows a
          * 50 Hz square wave (20 ms period) if and only if the loop is
          * holding its 10 ms deadline. */
         probe_level = !probe_level;
         gpio_set_level(PIN_PROBE, probe_level ? 1 : 0);
 
-        /* 6. Telemetry: immediately on a state change, otherwise every
+        /* 7. Telemetry: immediately on a state change, otherwise every
          * 500 ms so a dashboard that connects mid-phase fills in quickly. */
         since_state += CFG_CONTROL_PERIOD_MS;
         if (changed || since_state >= CFG_STATE_PERIOD_MS) {

@@ -8,9 +8,9 @@ long until green.
 - `docs/PROJECT_SPEC.md` — the lecturer's spec and marking scheme
 - `docs/wiring-guide.html` — hole-by-hole wiring
 
-**Build status:** junction and car firmware both build and are ready to flash.
-The web dashboard, MQTT/WiFi and the ESP-NOW connected mode are not written
-yet — see [What is not here yet](#what-is-not-here-yet).
+**Build status:** junction and car firmware both build and are ready to flash,
+including the ESP-NOW connected mode. The web dashboard and MQTT are not
+written yet — see [What is not here yet](#what-is-not-here-yet).
 
 ---
 
@@ -185,7 +185,40 @@ Car commands: `start`, `stop`, `reset_model`, `stats`, `rt` — e.g.
 deliberately keeps sensing and learning, so `start` answers immediately
 instead of needing three more cycles.
 
-### 5. Things that may bite you on first power-up
+### 5. Test connected mode (ESP-NOW)
+
+This is the demo that shows the whole idea: the car prefers the junction's
+broadcast when there is one, and falls back on what it learned when there
+isn't.
+
+With both boards running and the car's model warmed up (`cycles` ≥ 2):
+
+| Step | Do this | Expect |
+| --- | --- | --- |
+| 1 | Watch the car's `pred` lines | `src` reads `broadcast`, `conf` 100% |
+| 2 | On the junction, `b off` | Junction logs `broadcast OFF`; within 1 s the car's `src` flips to `learned` and `conf` drops to whatever the model has earned |
+| 3 | On the junction, `b on` | `src` goes back to `broadcast` within 200 ms |
+
+The countdown should barely move across either switch. That is the point —
+and it only works because the car keeps learning the whole time it is being
+told the answer, so the model is already warm when the broadcast stops.
+
+> **The channel constraint — the one thing that will silently break this.**
+> ESP-NOW only reaches peers on the **same WiFi channel**.
+>
+> - **With no WiFi credentials set** (the default, and how the demo runs) both
+>   boards are pinned to `CONFIG_GLOSA_ESPNOW_CHANNEL` (default 1) and it just
+>   works with no access point at all.
+> - **Once you set WiFi credentials**, the channel becomes whatever the access
+>   point chose. So **both boards must join the same AP**, or ESP-NOW goes
+>   quiet with no error anywhere — the junction keeps broadcasting happily into
+>   a channel the car is not listening on. If connected mode stops working
+>   right after someone configures WiFi, this is why.
+>
+> Check with `rt`/the startup log: both boards print the channel they came up
+> on (`listening for junction broadcasts on channel N`).
+
+### 6. Things that may bite you on first power-up
 
 | Symptom | Likely cause |
 | --- | --- |
@@ -196,12 +229,13 @@ instead of needing three more cycles.
 | Car readings both stuck near 0 or 4095 | LDR divider the wrong way round. It is 3V3 → LDR → pin, pin → 10 kΩ → GND. |
 | Car never learns | Room light reaching the LDRs. Each LDR needs a tube over it and its neighbouring LED. |
 | No serial port, or garbage | CH340 driver missing; or the monitor baud is not 115200. |
+| `src` never reads `broadcast` | Boards on different WiFi channels — see the channel constraint above. Also check `b on`. |
 | Board resets when the buzzer sounds | Buzzer drawing too much from the 3V3 rail — power it from USB 5 V through a transistor, or accept a quieter one. |
 
 Serial port names: `COM4`/`COM5` on Windows, `/dev/cu.usbserial-*` on macOS,
 `/dev/ttyUSB*` on Linux.
 
-### 6. Reading the serial stream
+### 7. Reading the serial stream
 
 UART0 carries both the log and the protocol. The rule that makes that work:
 **every protocol line starts with `{`**, and anything else is log output. So
@@ -222,10 +256,6 @@ requires changing what is already written:
   64-message offline ring buffer and reconnect with backoff. Broker details
   are still TBD from the lecturer. `common/Kconfig` already has the settings,
   with empty defaults so no credential is ever committed.
-- **ESP-NOW connected mode** — junction broadcasts its phase, car prefers a
-  broadcast under 1 s old (`src:"broadcast"`) and falls back to what it
-  learned. The `broadcast` command and the `src` field already exist; the
-  field currently always reports `learned`.
 - **Host unit tests** (`test/`) — the FSM and the model are both pure C with
   no FreeRTOS precisely so they can be tested on a laptop. The model has
   already been exercised this way during development.

@@ -6,11 +6,12 @@ idf_component_register(
         "predict.c"
         "indicator.c"
         "reset_button.c"
-        # espnow_rx.c is added at the connected-mode step.
+        "espnow_rx.c"
     INCLUDE_DIRS "."
     REQUIRES
         common
         esp_driver_gpio
         esp_adc
         esp_timer
+        esp_wifi      # ESP-NOW lives in the esp_wifi component
 )

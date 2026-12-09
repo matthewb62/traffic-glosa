@@ -87,6 +87,7 @@ One approach is green at a time, in the fixed order **N → E → S → W**, ski
 | Active approaches | 4 | 2 = N, E; 3 = N, E, S |
 
 - One cycle with 4 approaches is 40 s; with 2 approaches it's 20 s.
+- `espnow_phase_t` is `__attribute__((packed))` so its layout *is* the wire format. That puts `green_in_ms` at byte offset 7, which is not 4-byte aligned, so nothing may take a pointer into it -- `fsm_green_in_ms()` fills an aligned local and the result is `memcpy`ed in. On Xtensa an unaligned 32-bit write traps into the alignment handler rather than merely being slow; `-Werror=address-of-packed-member` catches it.
 - A button press is latched; the button task debounces it for 50 ms. The crossing runs after the current amber + all-red: all vehicle lamps red, pedestrian green 6 s, then 2 s all-red, then the next approach. Extra presses in the same cycle are ignored.
 - `stop`: all vehicle lamps red, pedestrian red. `start`: restart at N green.
 - Pedestrian red is on whenever the crossing isn't running.
@@ -102,7 +103,10 @@ One approach is green at a time, in the fixed order **N → E → S → W**, ski
 - **Confidence:** 0 until 2 full cycles have been seen, then rising with cycles seen and falling with variance. Reset on a `reset_model` command or the button.
 - **Timing changes mid-run:** if an observed cycle differs from the estimate by more than 30%, adapt quickly (re-seed the estimate) rather than slowly averaging in.
 - **One sensor:** if the red sensor never changes, everything must still work from green-on/green-off edges alone.
-- **Connected mode:** if an ESP-NOW packet arrived in the last 1 s, use `green_in_ms[WATCHED_APPROACH]` directly (`src:"broadcast"`), otherwise the model (`src:"learned"`). Keep learning in the background either way.
+- **Connected mode:** if an ESP-NOW packet arrived in the last 1 s, use `green_in_ms[WATCHED_APPROACH]` directly (`src:"broadcast"`), otherwise the model (`src:"learned"`). Keep learning in the background either way, which is what makes the fallback instant rather than needing three cycles to warm up.
+  - The broadcast replaces `eta_green_ms` and sets `conf` to 1.0, because the junction is authoritative about its own timing. It does **not** replace `light`: the packet reports the colour of whichever approach is currently served, which is usually not the one this car is parked on, and we can see our own lamp directly. Preferring what we can observe over what we would have to derive also means the two modes check each other -- if the badge reads `broadcast` and the colour still matches the lamp, both halves are working.
+  - `cycles` and `cycle_ms` always describe the learned model, even while the broadcast is in use, so the dashboard can show it staying warm.
+  - A `green_in_ms` of `-1` (junction stopped, or this approach not in the rotation) is passed straight through as unknown rather than quietly reverting to a learned guess the junction has just contradicted.
 - **Fake test data:** a CSV with one row per change, columns `t_ms,lamp,state`, e.g. `0,GREEN,ON` / `5000,GREEN,OFF` / `5000,RED,ON`.
 
 ## 7. Protocol
@@ -214,13 +218,13 @@ Shared modules in `common/` are told their priority, core and stack through a `t
 | `junction/buzzer_pattern` | The junction's beep *pattern*: crossing beeps, derived from the FSM phase inside the control tick, plus the lamp-test chirp |
 | `common/timing` | Records a periodic loop's period and execution time; `timing_get(timing_stats_t*)`, `timing_request_reset()`. In `common/`, not `junction/`, because the car's 10 ms sensor loop needs identical instrumentation — the bucket bounds and the deadline are passed in from each board's `config.h` via `timing_init()`, so this module holds no timing constants of its own |
 | `common/rtstats` | The reporting task: `stats` every 1 s, `rt` on request. `rtstats_request_stats()` / `rtstats_request_rt()` are called from a control task and only set a flag |
-| `junction/espnow_tx` | Broadcasts `espnow_phase_t` at 5 Hz when broadcast is on |
+| `junction/espnow_tx` | `espnow_tx_start(cfg)`, `espnow_tx_publish(phase, enabled)`. Broadcasts `espnow_phase_t` at 5 Hz when broadcast is on. The control task hands the phase over through a **one-deep mailbox** (`xQueueOverwrite`/`xQueuePeek`), never a mutex: the producer is the priority-10 control task and must never be made to wait on a priority-4 consumer |
 | `junction/load` | Priority-1 CPU hog, toggled by `load on/off` |
 | `car/sensor` | `void sensor_start(QueueHandle_t event_q, const task_cfg_t *cfg)`, plus `sensor_get_raw()` / `sensor_get_thresholds()` |
 | `car/predict_model` | **Pure logic, no FreeRTOS** |
 | `car/predict` | `predict_start(event_q, cmd_q, status_q, cfg)`, `bool predict_get(light_t*, int32_t *eta_ms, uint8_t *conf_pct)`, `predict_reset_model()` |
 | `car/indicator` | LEDs + buzzer countdown; polls `predict_get()` every 100 ms |
-| `car/espnow_rx` | Receives `espnow_phase_t` and timestamps it |
+| `car/espnow_rx` | `espnow_rx_start()`, `espnow_rx_get(out, age_ms)`. No task at all: the ESP-NOW receive callback validates length and version, copies the packet into one **mutex-protected** slot and timestamps it. A mutex is right here and wrong on the junction side, because neither the callback nor the predictor has a deadline -- the choice follows from who is allowed to wait |
 | `car/reset_button` | ISR → notification → `predict` reset |
 
 Queue sizes: `cmd_q` 8, `status_q` 16, `event_q` 16. Control tasks send with **timeout 0** and count drops.

@@ -14,9 +14,10 @@
  *   3. lights           -- the control loop comes up first and stays up
  *   4. pedestrian       -- installs the ISR, which needs its task to exist
  *   5. load             -- created idle, waiting for `load on`
- *   6. mqtt_link        -- owns WiFi bring-up (a placeholder for now)
- *   7. comms            -- after mqtt_link, so the heartbeat can report it
- *   8. rtstats          -- last; it only reports on the others
+ *   6. mqtt_link        -- owns WiFi bring-up; ESP-NOW needs the driver up
+ *   7. espnow_tx        -- after mqtt_link, for that reason
+ *   8. comms            -- after mqtt_link, so the heartbeat can report it
+ *   9. rtstats          -- last; it only reports on the others
  */
 
 #include "freertos/FreeRTOS.h"
@@ -28,6 +29,7 @@
 #include "buzzer_pattern.h"
 #include "comms.h"
 #include "config.h"
+#include "espnow_tx.h"
 #include "lights.h"
 #include "load.h"
 #include "mqtt_link.h"
@@ -84,6 +86,15 @@ void app_main(void)
     /* --- comms core (core 0) ----------------------------------------- */
 
     mqtt_link_start(cmd_q, DEV_NAME);
+
+    /* Connected mode. Must follow mqtt_link_start(), which brings the WiFi
+     * driver up -- ESP-NOW cannot initialise without it. */
+    const task_cfg_t espnow_cfg = {
+        .prio  = CFG_PRIO_ESPNOW,
+        .core  = CFG_CORE_COMMS,
+        .stack = CFG_STACK_ESPNOW,
+    };
+    espnow_tx_start(&espnow_cfg);
 
     const task_cfg_t comms_cfg = {
         .prio  = CFG_PRIO_COMMS,

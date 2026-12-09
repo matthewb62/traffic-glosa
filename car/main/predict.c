@@ -29,6 +29,7 @@
 #include "esp_timer.h"
 
 #include "config.h"
+#include "espnow_rx.h"
 #include "predict_model.h"
 #include "rtstats.h"
 #include "sensor.h"
@@ -84,7 +85,52 @@ bool predict_get(light_t *light, int32_t *eta_ms, uint8_t *conf_pct)
 
 /* ----------------------------------------------------------------- status  */
 
-static void push_pred(const model_out_t *mo, uint32_t ms)
+/*
+ * Connected mode. If the junction broadcast a phase in the last
+ * CFG_BROADCAST_FRESH_MS (1 s), prefer it over the learned estimate and say
+ * so in `src`.
+ *
+ * What the broadcast replaces, and what it does NOT:
+ *
+ *  - eta_green_ms comes from the junction, which knows exactly when it will
+ *    go green. Nothing we infer can beat that.
+ *  - `light` still comes from the SENSORS. The packet reports the colour of
+ *    whichever approach is currently served, which is usually not the one
+ *    this car is parked on, and we can see our own lamp directly. Using the
+ *    thing we can observe over a thing we would have to derive keeps the two
+ *    modes honest against each other -- if the badge says `broadcast` and the
+ *    colour still matches the lamp, both halves are working.
+ *  - confidence becomes 100: the junction is authoritative about its own
+ *    timing.
+ *
+ * Learning continues regardless, which is what makes the fallback instant
+ * when the broadcast stops: the model has been kept warm the whole time.
+ *
+ * Returns true if the broadcast was used.
+ */
+static bool apply_broadcast(model_out_t *mo)
+{
+    espnow_phase_t pkt;
+    uint32_t       age_ms = 0;
+
+    if (!espnow_rx_get(&pkt, &age_ms)) {
+        return false;                  /* never heard from the junction */
+    }
+    if (age_ms > CFG_BROADCAST_FRESH_MS) {
+        return false;                  /* stale: fall back to the model */
+    }
+
+    const int32_t eta = pkt.green_in_ms[CFG_WATCHED_APPROACH];
+
+    /* -1 means the junction is stopped, or this approach is not in the
+     * rotation at all. Pass the "don't know" straight through rather than
+     * silently reverting to a learned guess the junction has just contradicted. */
+    mo->eta_green_ms = eta;
+    mo->conf_pct     = 100;
+    return true;
+}
+
+static void push_pred(const model_out_t *mo, bool from_broadcast, uint32_t ms)
 {
     status_msg_t m = { .type = MSG_PRED, .ms = ms };
 
@@ -92,9 +138,10 @@ static void push_pred(const model_out_t *mo, uint32_t ms)
     m.pred.light          = mo->light;
     m.pred.eta_green_ms   = mo->eta_green_ms;
     m.pred.conf_pct       = mo->conf_pct;
-    /* Always "learned" for now: connected mode (ESP-NOW) is a later step and
-     * will set this from the freshness of the last broadcast packet. */
-    m.pred.from_broadcast = false;
+    m.pred.from_broadcast = from_broadcast;
+    /* cycles and cycle_ms always describe the LEARNED model, even while the
+     * broadcast is in use, so the dashboard can show the model staying warm
+     * and ready to take over. */
     m.pred.cycles         = mo->cycles;
     m.pred.cycle_ms       = mo->cycle_ms;
     sensor_get_raw(m.pred.raw);
@@ -210,6 +257,9 @@ static void predict_task(void *arg)
         model_out_t mo;
         model_query(now_us, &mo);
 
+        /* Prefer a fresh broadcast; keep learning either way. */
+        const bool from_broadcast = apply_broadcast(&mo);
+
         if (xSemaphoreTake(s_latest_mutex, pdMS_TO_TICKS(10)) == pdTRUE) {
             s_latest = mo;
             xSemaphoreGive(s_latest_mutex);
@@ -221,7 +271,7 @@ static void predict_task(void *arg)
         now = xTaskGetTickCount();
         if ((int32_t)(now - next_pred) >= 0) {
             next_pred = now + pdMS_TO_TICKS(CFG_PRED_PERIOD_MS);
-            push_pred(&mo, ms);
+            push_pred(&mo, from_broadcast, ms);
         }
     }
 }
