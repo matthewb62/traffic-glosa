@@ -14,6 +14,19 @@ written yet — see [What is not here yet](#what-is-not-here-yet).
 
 ---
 
+## Host unit tests
+
+The pure-logic modules are tested on a laptop, with no ESP-IDF environment
+and no hardware:
+
+```sh
+cd test
+make              # or ./run_tests.sh on a machine with no make
+```
+
+See `test/README.md` for what each suite covers and which real bugs they
+caught.
+
 ## How to flash and test
 
 ### 0. Prerequisites, once per machine
@@ -256,8 +269,5 @@ requires changing what is already written:
   64-message offline ring buffer and reconnect with backoff. Broker details
   are still TBD from the lecturer. `common/Kconfig` already has the settings,
   with empty defaults so no credential is ever committed.
-- **Host unit tests** (`test/`) — the FSM and the model are both pure C with
-  no FreeRTOS precisely so they can be tested on a laptop. The model has
-  already been exercised this way during development.
 - **Remaining docs** — `CODE_WALKTHROUGH.md`, `RESOURCES.md`,
   `DEMO_SCRIPT.md`, `BRINGUP.md`, `docs/timing/`.

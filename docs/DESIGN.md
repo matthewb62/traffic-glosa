@@ -309,7 +309,9 @@ traffic-glosa/
 ├── car/                       ESP-IDF project
 │   ├── CMakeLists.txt  sdkconfig.defaults
 │   └── main/ main.c sensor.c predict.c predict_model.c indicator.c espnow_rx.c reset_button.c pins.h config.h CMakeLists.txt
-├── test/                      host unit tests for lights_fsm and predict_model (+ Makefile)
+├── test/                      host unit tests: test_lights_fsm, test_predict_model,
+│                              test_timing, test_util.h, fixtures/, stub/,
+│                              Makefile + run_tests.sh (no ESP-IDF needed)
 ├── host/                      server.py  fake_device.py  static/ (index.html, app.js, style.css)  requirements.txt
 └── docs/                      DESIGN.md  PROJECT_SPEC.md  wiring-guide.html  CODE_WALKTHROUGH.md  RESOURCES.md  timing/  DEMO_SCRIPT.md
 ```
@@ -322,5 +324,5 @@ traffic-glosa/
 | Real-time implementation (20%) | ≥3 justified priorities, short ISRs with deferred handling, `vTaskDelayUntil`, core pinning, timing stats + `load` test, IO2 probe |
 | Demo (15%) | Physical crossroads, dashboard, unplug/replug, load test, broadcast off → learned fallback |
 | Inter-task comms + protocol + cloud (15%) | `cmd_q` in / `status_q` out on both boards, `event_q` on the car, JSON protocol with acks/heartbeat, MQTT with offline buffering, ESP-NOW |
-| Code quality (15%) | Modular files, pure-logic FSM/model with unit tests, comments, config in one place, README |
+| Code quality (15%) | Modular files; pure-logic FSM, model and timing instrumentation with host unit tests that build with nothing but `cc` and `make` (`test/`, ~436 000 assertions); comments; config in one place; README |
 | Planning and design (10%) | This document, `CODE_WALKTHROUGH.md`, `RESOURCES.md`, slides content |

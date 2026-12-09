@@ -15,11 +15,11 @@ venv/
 __pycache__/
 *.pyc
 
-# Host unit tests
-test/build/
+# Host unit test binaries (named after their source, with or without .exe)
 test/*.exe
-test/run_fsm_tests
-test/run_model_tests
+test/test_lights_fsm
+test/test_predict_model
+test/test_timing
 
 # Editors / OS
 .vscode/
