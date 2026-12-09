@@ -69,12 +69,19 @@ static const char *const LAMP_NAME[APP_COUNT][3] = {
 };
 
 /*
- * The level we last COMMANDED for each pin.
+ * Whether we last asked each lamp to be LIT -- not the pin level.
+ *
+ * The distinction matters since the greens went active low: for them, lit
+ * means the pin is pulled to GND, so a commanded 1 should read back as pad 0.
+ * Storing intent rather than level keeps this array meaningful for both
+ * wirings, and lamp_write() is the single place that converts one to the
+ * other.
  *
  * Kept so that pin_dump can print commanded-vs-actual side by side. That one
- * comparison separates the two very different faults that look identical from
- * the outside: "our code is writing the pin high" (commanded 1) versus
- * "something else is holding the pad up" (commanded 0, pad reads 1).
+ * comparison separates two faults that look identical from outside the box:
+ * "our code is asking for this lamp" versus "something else is driving the
+ * pad". See the pin_dump_diag() comment below for how to read it on an
+ * active-low pin, where a dark lamp can legitimately read either level.
  */
 static uint8_t s_commanded[GPIO_NUM_MAX];
 
