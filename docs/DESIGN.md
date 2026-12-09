@@ -30,10 +30,12 @@ Green Light Optimal Speed Advisory (GLOSA) tells a driver how long until a red l
 
 ## 3. Hardware as wired (see `docs/wiring-guide.html`)
 
-- Three 60-column breadboards are clipped into one square: **board T** (north), **board M** (the crossroads), **board B** (south). Rails run in + − + − order. Only each board's **top − rail (GND)** and **top + rail (3V3)** are used. Rails are split mid-board and bridged.
+- Three 60-column breadboards are clipped into one square: **board T** (north), **board M** (the crossroads), **board B** (south). Rails run in + − + − order. Each board's **top − rail is GND** and **top + rail is 3V3**. The **bottom + rail is a 5 V bus** fed from the junction's VCC pin, used only by the junction's green lamps. Rails are split mid-board and bridged.
 - Both FireBeetles are **plugged into the breadboards** across the channel at columns 43–60, with USB pointing east: the junction ESP32 on board T, the car ESP32 on board B.
 - The GND rails of all three boards are tied together, so **both ESP32s share ground**. This is required, because the car reads light produced by the junction's lamps.
-- **Every lamp is wired the same way:** pin → 220 Ω → LED → GND, so all LEDs are **active high**.
+- **Red and amber lamps:** pin → 220 Ω → LED → GND, **active high**, push-pull.
+- **Green lamps (all five junction greens and the car's go-soon LED):** 5 V → 220 Ω → LED anode, LED cathode → pin. **Active low, open-drain.** A green LED drops about 3 V, so from a 3.3 V pin only ~0.3 V was left across the resistor (~1.5 mA) and they were barely visible. From 5 V there is ~2 V across it (~8 mA). The pin is never driven high: open-drain either pulls it to GND (lit) or lets go (dark), so when dark the pad sits at 5 V minus the LED's drop, about 2–2.5 V, inside the ESP32's 3.3 V limit. The LED must always be in that path: 5 V straight onto a pin would damage it. The polarity is one constant in each `pins.h` (`LAMP_GREEN_ACTIVE_LOW`, `LED_GO_SOON_ACTIVE_LOW`), so the code is the same either way.
+- **5 V comes from each FireBeetle's VCC pin** (USB 5 V less a diode drop): the junction's VCC feeds the five junction greens, including South green on board B; the car's VCC feeds only its own go-soon LED. The two VCC pins are **never** joined (that would back-feed one USB port from the other), and 5 V **never** goes on a top + rail, which is 3V3 and feeds the LDR dividers and the crossing button's pull-up.
 - Light heads sit at their compass points. North lamps are on board T, the pedestrian crossing is on board T, West and East are on board M, and South is on board B, next to the car's sensors.
 - **Module check:** IO16 and IO17 (West red and amber) are only free on an **ESP32-WROOM** module; on a WROVER they're used by PSRAM. The team will confirm the module before flashing. Code must keep every pin in `pins.h`, so a move is a one-line change.
 
@@ -55,7 +57,7 @@ Green Light Optimal Speed Advisory (GLOSA) tells a driver how long until a red l
 | Crossing button | IO34 (A2) | Pressed = low. External 10 kΩ pull-up (IO34 is input-only, with no internal pull-up). Falling-edge interrupt |
 | Timing probe | IO2 (D9) | Onboard LED. Toggle every control tick |
 
-IO5 and IO15 are strapping pins: fine as outputs after boot. Don't use IO0, IO12, IO6–11, IO1/IO3, or IO32/33 (not on the header).
+Greens (IO27, IO18, IO21, IO4, IO5) are open-drain, active low; see section 3. IO5 and IO15 are strapping pins: fine as outputs after boot. IO5 is sampled high at reset by its default pull-up, and the green wiring cannot pull it low while the pin is released, so the strap is unaffected. Don't use IO0, IO12, IO6–11, IO1/IO3, or IO32/33 (not on the header).
 
 ### Car ESP32
 
@@ -64,7 +66,7 @@ IO5 and IO15 are strapping pins: fine as outputs after boot. Don't use IO0, IO12
 | Red-lamp sensor | IO36 (A0), ADC1 | GL5528 LDR divider: 3V3 → LDR → pin, pin → 10 kΩ → GND. More light = higher reading. Sits beside **South red** |
 | Green-lamp sensor | IO39 (A1), ADC1 | Same, beside **South green** |
 | "Waiting" LED (red) | IO25 (D2) | On while stopped at red |
-| "Go soon" LED (green) | IO26 (D3) | Blinks faster as predicted green approaches; solid while green |
+| "Go soon" LED (green) | IO26 (D3) | Blinks faster as predicted green approaches; solid while green. **Open-drain, active low:** car VCC → 220 Ω → LED → pin (section 3) |
 | Countdown buzzer | IO13 (D7) | LEDC PWM. Short beeps in the last 3 s before predicted green |
 | Reset-model button | IO27 (D4) | Pressed = low. **Internal pull-up**. Falling-edge interrupt. Clears the learned model |
 | Timing probe | IO2 (D9) | Onboard LED. Toggle every sensor sample |
@@ -120,14 +122,16 @@ One approach is green at a time, in the fixed order **N → E → S → W**, ski
 | Either → host | `ack` | `{"t":"ack","dev":"junction","id":7,"ok":true}` |
 | Either → host | `stats` | `{"t":"stats","dev":"junction","period_us":{"min":9990,"avg":10000,"max":10042},"exec_us":{"max":38},"misses":0,"drops":0,"load":true,"hist":[0,0,5210,3,0,0,0,0]}`. Every 1 s, and on request |
 | Either → host | `rt` | `{"t":"rt","dev":"junction","tasks":[{"name":"lights","prio":10,"core":1,"cpu":0.4,"stack_free":1820}]}`. From `vTaskGetRunTimeStats` + `uxTaskGetStackHighWaterMark`. On request |
-| Host → junction | `cmd` | `start`, `stop`, `set_timing` (`approach`, `green_ms`), `set_approaches` (`n` 2–4), `mode` (`normal`/`rush`), `broadcast` (`on`/`off`), `load` (`on`/`off`), `stats`, `rt`, `lamp_test`, `pin_dump` |
+| Host → junction | `cmd` | `start`, `stop`, `set_timing` (`approach`, `green_ms`), `set_approaches` (`n` 2–4), `mode` (`normal`/`rush`), `broadcast` (`on`/`off`), `load` (`on`/`off`), `stats`, `rt`, `lamp_test` (optional `approach`), `pin_dump` |
 | Host → car | `cmd` | `start`, `stop`, `reset_model`, `stats`, `rt` |
 
 Example command: `{"t":"cmd","id":7,"cmd":"set_timing","approach":"S","green_ms":8000}`
 
 `pin_dump` (`{"t":"cmd","id":1,"cmd":"pin_dump"}`) is the other bench diagnostic. It prints, for all 14 lamp pins plus the buzzer, the level we last **commanded** beside the level the **pad actually reads**, and then the full `gpio_dump_io_configuration()` register dump (direction, pulls, drive strength, open-drain, and whether the pad is on its GPIO function or has been claimed by a peripheral through the GPIO matrix). The commanded-vs-actual column is the point: it separates "our code is driving this pin high" from "something else is holding the pad up", which look identical from outside the box. Because it prints a screenful, it runs on the **reporting task at priority 2 on core 0**, not in the control loop — the control task only sets a flag through `rtstats_request_diag()`. The junction keeps cycling throughout, deliberately, so the pins are dumped in the state they are really in. This is also why lamp pins are configured `GPIO_MODE_INPUT_OUTPUT` rather than `GPIO_MODE_OUTPUT`: an output-only pin on the ESP32 has its input buffer disabled and `gpio_get_level()` then always returns 0, which would make the diagnostic lie.
 
-`lamp_test` (`{"t":"cmd","id":1,"cmd":"lamp_test"}`) is a bench diagnostic: it stops the junction, lights all 14 lamps in turn for 300 ms each (N, E, S, W, then pedestrian red and green), chirps the buzzer, and resets the timing counters. It runs inside the control task — a diagnostic driven from another task would be fighting the control task for the same GPIOs — so it blocks the control loop for about 4.8 s. That is acceptable only because it is reachable solely by explicit host command, is acked before it starts, and stops the junction first.
+`lamp_test` (`{"t":"cmd","id":1,"cmd":"lamp_test"}`) is a bench diagnostic: it stops the junction, lights all 14 lamps in turn for 300 ms each (N, E, S, W, then pedestrian red and green), chirps the buzzer, and resets the timing counters. It runs inside the control task — a diagnostic driven from another task would be fighting the control task for the same GPIOs — so it blocks the control loop for about 4.8 s. That is acceptable only because it is reachable solely by explicit host command, is acked before it starts, and stops the junction first. It switches every lamp off before it starts, so the phase that was showing does not stay lit underneath it.
+
+With an `approach` field (`{"t":"cmd","id":1,"cmd":"lamp_test","approach":"E"}`) it tests that one head slowly, to chase a wiring fault: every other lamp dark, then five 5 s steps (all dark, red only, amber only, green only, all dark), so about 25 s. Only one pin is ever high, so any second LED that glows during a step is a sneak path on the breadboard, not the firmware. The field was added as optional so the original command is unchanged; an invalid approach is acked `bad_args`. The bench console sends it with `e` (East) or `lt <N|E|S|W>`.
 
 MQTT topics (to confirm with the lecturer): `cs4447/<team>/<dev>/telemetry` (publish) and `cs4447/<team>/<dev>/cmd` (subscribe). Commands arriving by MQTT go into the same command queue as serial ones.
 
@@ -146,7 +150,7 @@ typedef enum {
 typedef struct {
     uint32_t   id;        // echoed in the ack
     cmd_type_t type;
-    approach_t approach;  // CMD_SET_TIMING only
+    approach_t approach;  // CMD_SET_TIMING; CMD_LAMP_TEST (APP_COUNT = all lamps)
     uint32_t   value;     // green_ms, approach count, mode (0 normal, 1 rush) or on/off
 } cmd_msg_t;
 

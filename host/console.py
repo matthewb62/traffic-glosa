@@ -342,6 +342,12 @@ SHORTCUTS: dict[str, tuple[str, dict]] = {
     "p": ("pin_dump", {}),
 }
 
+# The one-approach lamp_test runs these steps, each for CFG_LAMP_SOLO_MS in
+# junction/main/config.h. Kept in step with run_lamp_test_one() in lights.c.
+LAMP_SOLO_S = 5.0
+LAMP_SOLO_STEPS = ("all dark", "RED only", "AMBER only", "GREEN only", "all dark")
+
+
 def help_text() -> str:
     return f"""
     {C.BOLD}keys{C.RESET} (press the key, then Enter)
@@ -352,11 +358,13 @@ def help_text() -> str:
       {C.BOLD}4{C.RESET}  approaches all         {C.BOLD}z{C.RESET}  reset_model (car)
       {C.BOLD}o{C.RESET}  load on                {C.BOLD}f{C.RESET}  load off
       {C.BOLD}t{C.RESET}  stats now              {C.BOLD}p{C.RESET}  pin_dump (junction)
+      {C.BOLD}e{C.RESET}  lamp_test East only, slow, one pin at a time
 
     {C.BOLD}words{C.RESET}
       rt                     per-task CPU and stack
       g <N|E|S|W> <ms>       set_timing, e.g.  g S 8000
       b on | b off           broadcast on/off
+      lt <N|E|S|W>           lamp_test one approach, e.g.  lt S
       v                      toggle verbose (show hb/stats, every pred)
       ?                      this list
       q                      quit
@@ -383,6 +391,25 @@ class Sender:
         self.next_id += 1
         self.send_raw(json.dumps(msg, separators=(",", ":")))
 
+    def lamp_test_one(self, approach: str) -> None:
+        """Send a one-approach lamp_test and narrate its steps as they run.
+
+        The board does not report each step (the control task never prints),
+        so this prints the schedule on its own clock. It starts the moment the
+        command is sent, which is close enough at 5 s per step.
+        """
+        self.send_cmd("lamp_test", {"approach": approach})
+
+        def narrate() -> None:
+            for i, step in enumerate(LAMP_SOLO_STEPS, 1):
+                self.reader.emit(f"{C.BOLD}{C.CYAN}  [{approach} lamp test "
+                                 f"{i}/{len(LAMP_SOLO_STEPS)}]  {step}{C.RESET}")
+                time.sleep(LAMP_SOLO_S)
+            self.reader.emit(f"{C.CYAN}  [{approach} lamp test done -- junction "
+                             f"is stopped, press s to start]{C.RESET}")
+
+        threading.Thread(target=narrate, daemon=True).start()
+
     def handle_input(self, text: str) -> bool:
         """Returns False to quit."""
         text = text.strip()
@@ -403,6 +430,10 @@ class Sender:
         # Raw JSON, passed through untouched.
         if text.startswith("{"):
             self.send_raw(text)
+            return True
+
+        if text == "e":
+            self.lamp_test_one("E")
             return True
 
         # Single-key shortcuts.
@@ -429,6 +460,14 @@ class Sender:
                 self.reader.emit(f"{C.RED}green_ms must be a number of ms{C.RESET}")
                 return True
             self.send_cmd("set_timing", {"approach": approach, "green_ms": green_ms})
+            return True
+
+        if head == "lt" and len(parts) == 2:
+            approach = parts[1].upper()
+            if approach not in ("N", "E", "S", "W"):
+                self.reader.emit(f"{C.RED}approach must be N, E, S or W{C.RESET}")
+                return True
+            self.lamp_test_one(approach)
             return True
 
         if head == "b" and len(parts) == 2 and parts[1] in ("on", "off"):

@@ -78,12 +78,39 @@ static const char *const LAMP_NAME[APP_COUNT][3] = {
  */
 static uint8_t s_commanded[GPIO_NUM_MAX];
 
-/* Every write to a lamp goes through here, so s_commanded can never drift out
- * of step with the hardware. */
-static inline void lamp_write(gpio_num_t pin, int level)
+/* The green lamps: wired 5V -> 220R -> LED -> pin, so they are ACTIVE LOW and
+ * driven open-drain (see pins.h for why). Zero if LAMP_GREEN_ACTIVE_LOW is 0. */
+static uint64_t green_mask(void)
 {
-    s_commanded[pin] = (uint8_t)(level ? 1 : 0);
-    gpio_set_level(pin, level);
+    uint64_t mask = 0;
+#if LAMP_GREEN_ACTIVE_LOW
+    for (int a = 0; a < APP_COUNT; a++) {
+        mask |= 1ULL << LAMP[a][LIGHT_GREEN];
+    }
+    mask |= 1ULL << PIN_PED_GREEN;
+#endif
+    return mask;
+}
+
+static inline bool lamp_active_low(gpio_num_t pin)
+{
+    return (green_mask() & (1ULL << pin)) != 0;
+}
+
+/*
+ * Every write to a lamp goes through here, so s_commanded can never drift out
+ * of step with the hardware. `on` is whether the lamp should be LIT; this is
+ * the one place that turns that into a pin level, so nothing else in the file
+ * needs to know which lamps are active low.
+ */
+static inline void lamp_write(gpio_num_t pin, int on)
+{
+    s_commanded[pin] = (uint8_t)(on ? 1 : 0);
+    if (lamp_active_low(pin)) {
+        gpio_set_level(pin, on ? 0 : 1);   /* 0 = sink current = lit */
+    } else {
+        gpio_set_level(pin, on ? 1 : 0);
+    }
 }
 
 /* The pins pin_dump reports on: all 14 lamps plus the buzzer. */
@@ -130,8 +157,22 @@ static void gpio_init_outputs(void)
     mask |= 1ULL << PIN_PED_GREEN;
     mask |= 1ULL << PIN_PROBE;
 
+    const uint64_t greens = green_mask();
+
+    /*
+     * Load "released" (1) into the greens' output latches BEFORE they become
+     * outputs. The latch powers up at 0, and 0 on an open-drain green means
+     * "pull to GND" -- i.e. lit -- so configuring first would flash every
+     * green on for the moment between gpio_config() and the first write.
+     */
+    for (int pin = 0; pin < GPIO_NUM_MAX; pin++) {
+        if (greens & (1ULL << pin)) {
+            gpio_set_level((gpio_num_t)pin, 1);
+        }
+    }
+
     const gpio_config_t cfg = {
-        .pin_bit_mask = mask,
+        .pin_bit_mask = mask & ~greens,
         /*
          * INPUT_OUTPUT, not OUTPUT. On the ESP32 a pin configured output-only
          * has its input buffer disabled, and gpio_get_level() then always
@@ -151,6 +192,24 @@ static void gpio_init_outputs(void)
     };
     ESP_ERROR_CHECK(gpio_config(&cfg));
 
+    if (greens != 0) {
+        /*
+         * The greens: open-drain, so the pin can only pull to GND or let go.
+         * It must never drive 3.3 V against a pad that the 5 V side is
+         * holding at ~2-2.5 V. Input buffer on for pin_dump, as above, and
+         * pulls off: the pad is held up through the LED, and an internal
+         * pull-up to 3.3 V would only add a path between the two supplies.
+         */
+        const gpio_config_t od = {
+            .pin_bit_mask = greens,
+            .mode         = GPIO_MODE_INPUT_OUTPUT_OD,
+            .pull_up_en   = GPIO_PULLUP_DISABLE,
+            .pull_down_en = GPIO_PULLDOWN_DISABLE,
+            .intr_type    = GPIO_INTR_DISABLE,
+        };
+        ESP_ERROR_CHECK(gpio_config(&od));
+    }
+
     /* Come up with every lamp dark, then the first tick lights the correct
      * set. Leaving them in whatever state the pins powered up in would show a
      * nonsense combination for a few milliseconds. */
@@ -164,8 +223,8 @@ static void gpio_init_outputs(void)
     lamp_write(PIN_PROBE, 0);
 }
 
-/* Drive all 14 lamps from one fsm_out_t. All lamps are active high
- * (pin -> 220R -> LED -> GND), so a level of 1 is lit. */
+/* Drive all 14 lamps from one fsm_out_t. 1 here means "lit"; lamp_write()
+ * handles the greens being active low. */
 static void drive_lamps(const fsm_out_t *o)
 {
     for (int a = 0; a < APP_COUNT; a++) {
@@ -194,10 +253,58 @@ static void drive_lamps(const fsm_out_t *o)
  * statistics are reset afterwards so the capture for the slides is not
  * polluted by it.
  */
-static void run_lamp_test(void)
+/* Every lamp dark. Without this, whatever phase was showing when the test
+ * was asked for would stay lit underneath it. */
+static void all_lamps_off(void)
+{
+    for (int a = 0; a < APP_COUNT; a++) {
+        for (int l = 0; l < 3; l++) {
+            lamp_write(LAMP[a][l], 0);
+        }
+    }
+    lamp_write(PED_LAMP[0], 0);
+    lamp_write(PED_LAMP[1], 0);
+}
+
+/*
+ * The one-approach variant, for chasing a wiring fault on a single head.
+ * Every other lamp on the board is dark throughout, and each step drives
+ * exactly ONE pin of the head high (or none), for CFG_LAMP_SOLO_MS:
+ *
+ *   1. all dark      2. red only      3. amber only
+ *   4. green only    5. all dark
+ *
+ * Because only one pin is ever high, any second LED that glows during a step
+ * is being fed by a sneak path on the breadboard, not by the firmware. The
+ * console prints the same schedule so you know which step you are looking at.
+ */
+static void run_lamp_test_one(approach_t a)
+{
+    all_lamps_off();
+    vTaskDelay(pdMS_TO_TICKS(CFG_LAMP_SOLO_MS));
+
+    for (int l = 0; l < 3; l++) {
+        lamp_write(LAMP[a][l], 1);
+        vTaskDelay(pdMS_TO_TICKS(CFG_LAMP_SOLO_MS));
+        lamp_write(LAMP[a][l], 0);
+    }
+
+    vTaskDelay(pdMS_TO_TICKS(CFG_LAMP_SOLO_MS));
+}
+
+/* `which` is an approach, or APP_COUNT for the full all-lamps test. */
+static void run_lamp_test(approach_t which)
 {
     const cmd_msg_t stop = { .type = CMD_STOP };
     fsm_command(&stop);
+
+    if (which < APP_COUNT) {
+        run_lamp_test_one(which);
+        timing_request_reset();
+        return;
+    }
+
+    all_lamps_off();
 
     for (int a = 0; a < APP_COUNT; a++) {
         for (int l = 0; l < 3; l++) {
@@ -255,6 +362,13 @@ static void run_lamp_test(void)
  *                 damaged.
  * A faint glow with cmd 0 and pad 0 is NOT the ESP32 sourcing current -- look
  * at the breadboard for a sneak path instead.
+ *
+ * Greens (active low, marked "AL") read the other way round: lit means the pin
+ * is pulling to GND, so cmd 1 should read pad 0. Dark means the pin has let
+ * go and the pad floats at 5 V minus the LED drop, about 2-2.5 V, which is
+ * right at the ESP32's input threshold -- so a dark green may read 0 or 1 and
+ * neither is a fault. Only "cmd 1, pad 1" (told to sink, but the pad is high)
+ * is flagged for a green.
  */
 static void pin_dump_diag(void)
 {
@@ -269,16 +383,23 @@ static void pin_dump_diag(void)
             const gpio_num_t pin   = LAMP[a][l];
             const int        pad   = gpio_get_level(pin);
             const unsigned   want  = s_commanded[pin];
-            printf("%-10s %5d  %-9u %-9d%s\n",
+            const bool       al    = lamp_active_low(pin);
+            const char      *warn  = "";
+            if (!al && want == 0u && pad == 1) {
+                warn = "   <-- HELD HIGH BY SOMETHING ELSE";
+            } else if (al && want == 1u && pad == 1) {
+                warn = "   <-- AL: TOLD TO SINK BUT PAD IS HIGH";
+            }
+            printf("%-10s %5d  %-9u %-9d%s%s\n",
                    LAMP_NAME[a][l], (int)pin, want, pad,
-                   (want == 0u && pad == 1)
-                       ? "   <-- HELD HIGH BY SOMETHING ELSE" : "");
+                   al ? "AL" : "", warn);
         }
     }
     printf("%-10s %5d  %-9u %-9d\n", "ped red", (int)PIN_PED_RED,
            (unsigned)s_commanded[PIN_PED_RED], gpio_get_level(PIN_PED_RED));
-    printf("%-10s %5d  %-9u %-9d\n", "ped green", (int)PIN_PED_GREEN,
-           (unsigned)s_commanded[PIN_PED_GREEN], gpio_get_level(PIN_PED_GREEN));
+    printf("%-10s %5d  %-9u %-9d%s\n", "ped green", (int)PIN_PED_GREEN,
+           (unsigned)s_commanded[PIN_PED_GREEN], gpio_get_level(PIN_PED_GREEN),
+           lamp_active_low(PIN_PED_GREEN) ? "AL" : "");
     printf("%-10s %5d  %-9s %-9d\n", "buzzer", (int)PIN_BUZZER,
            "(LEDC)", gpio_get_level(PIN_BUZZER));
 
@@ -331,9 +452,10 @@ static void push_ack(uint32_t id, bool ok, const char *err, uint32_t ms)
 
 /* ------------------------------------------------------------- commands    */
 
-/* Returns true if a lamp test was asked for; the caller runs it after the
- * ack has been queued, so the host sees the ack before the 4.8 s pause. */
-static bool handle_commands(uint32_t ms)
+/* Returns true if a lamp test was asked for, with the approach to test (or
+ * APP_COUNT for all) in *lamp_test_which. The caller runs it after the ack has
+ * been queued, so the host sees the ack before the pause. */
+static bool handle_commands(uint32_t ms, approach_t *lamp_test_which)
 {
     cmd_msg_t cmd;
     bool      lamp_test = false;
@@ -354,7 +476,8 @@ static bool handle_commands(uint32_t ms)
             break;
 
         case CMD_LAMP_TEST:
-            lamp_test = true;
+            lamp_test        = true;
+            *lamp_test_which = cmd.approach;
             push_ack(cmd.id, true, NULL, ms);
             break;
 
@@ -405,6 +528,7 @@ static void lights_task(void *arg)
     TickType_t last_wake   = xTaskGetTickCount();
     uint32_t   since_state = CFG_STATE_PERIOD_MS;   /* send one immediately */
     bool       probe_level = false;
+    approach_t lamp_test_which = APP_COUNT;
 
     for (;;) {
         /*
@@ -427,7 +551,7 @@ static void lights_task(void *arg)
         }
 
         /* 2. Host commands. */
-        const bool want_lamp_test = handle_commands(ms);
+        const bool want_lamp_test = handle_commands(ms, &lamp_test_which);
 
         /* 3. Advance the machine by exactly one period. */
         const bool changed = fsm_tick(CFG_CONTROL_PERIOD_MS);
@@ -458,7 +582,7 @@ static void lights_task(void *arg)
          * diagnostic that stops the junction and blocks for several seconds,
          * so it must not be counted as control-loop execution time. */
         if (want_lamp_test) {
-            run_lamp_test();
+            run_lamp_test(lamp_test_which);
             last_wake = xTaskGetTickCount();
         }
     }

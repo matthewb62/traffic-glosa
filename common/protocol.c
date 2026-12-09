@@ -351,8 +351,22 @@ bool proto_parse_cmd(const char *line, size_t len, cmd_msg_t *out,
         break;
     }
 
+    case CMD_LAMP_TEST: {
+        /* Optional "approach": test just that head, slowly, to chase a
+         * wiring fault. Absent means the original all-lamps test, which is
+         * signalled with APP_COUNT -- one past the last real approach. */
+        const cJSON *ap = cJSON_GetObjectItemCaseSensitive(root, "approach");
+        if (ap == NULL) {
+            out->approach = APP_COUNT;
+        } else if (!parse_approach(ap, &out->approach)) {
+            *out_err = "bad_args";
+            goto done;
+        }
+        break;
+    }
+
     default:
-        /* start, stop, stats, rt, reset_model, lamp_test: no arguments. */
+        /* start, stop, stats, rt, reset_model, pin_dump: no arguments. */
         break;
     }
 

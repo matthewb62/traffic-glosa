@@ -191,7 +191,8 @@ instead of needing three more cycles.
 | --- | --- |
 | West red and amber dead | IO16/IO17 are only free on an **ESP32-WROOM** module; on a WROVER they are wired to PSRAM. Move those two lamps and change `junction/main/pins.h`. |
 | Crossing button fires constantly | The 10 kΩ pull-up to 3V3 on IO34 is missing. IO34 is input-only with no internal pull-up, so that resistor is not optional. |
-| A whole light head dead | All lamps are active high (pin → 220 Ω → LED → GND). A reversed LED shows nothing. |
+| A whole light head dead | Red and amber are active high (pin → 220 Ω → LED → GND); greens are active low (5 V → 220 Ω → LED → pin). A reversed LED shows nothing. |
+| A green lamp is dark | Check its 220 Ω goes to the 5 V wire (FireBeetle VCC), its long leg is on the resistor and its **short** leg goes to the IO pin, not GND. |
 | Car readings both stuck near 0 or 4095 | LDR divider the wrong way round. It is 3V3 → LDR → pin, pin → 10 kΩ → GND. |
 | Car never learns | Room light reaching the LDRs. Each LDR needs a tube over it and its neighbouring LED. |
 | No serial port, or garbage | CH340 driver missing; or the monitor baud is not 115200. |

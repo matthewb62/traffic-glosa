@@ -13,6 +13,7 @@
 #pragma once
 
 #include <stdbool.h>
+#include <stddef.h>   /* size_t, used by the encode/parse prototypes */
 #include <stdint.h>
 
 /* ---------------------------------------------------------------- geometry */
@@ -38,7 +39,8 @@ typedef enum {
 typedef struct {
     uint32_t   id;        /* echoed in the ack so the host can match them up */
     cmd_type_t type;
-    approach_t approach;  /* CMD_SET_TIMING only */
+    approach_t approach;  /* CMD_SET_TIMING; CMD_LAMP_TEST, where APP_COUNT
+                           * means "every lamp" (no approach given) */
     uint32_t   value;     /* green_ms, approach count, mode (0 normal,
                            * 1 rush) or on/off -- see protocol.c */
 } cmd_msg_t;

@@ -2,8 +2,17 @@
  * pins.h -- every GPIO the junction board touches. Nothing outside this file
  * contains a pin number, so moving a wire is a one-line change here.
  *
- * Taken from docs/DESIGN.md section 4 and docs/wiring-guide.html. Every lamp
- * is wired pin -> 220R -> LED -> GND, so all lamps are ACTIVE HIGH.
+ * Taken from docs/DESIGN.md section 4 and docs/wiring-guide.html.
+ *
+ * Two lamp wirings, because green LEDs need a higher supply than red/amber:
+ *   red, amber:  pin -> 220R -> LED -> GND          ACTIVE HIGH (push-pull)
+ *   green:       5V  -> 220R -> LED -> pin          ACTIVE LOW  (open-drain)
+ * A green LED drops roughly 3 V, so from a 3.3 V pin only ~0.3 V was left
+ * across the resistor and it barely lit. From 5 V there is ~2 V across it.
+ * The pin is never driven high on a green: open-drain either pulls it to GND
+ * (lit) or lets go (dark), so the pad only ever sees 5 V minus the LED drop,
+ * about 2-2.5 V. That is why the LED must always be in that path -- 5 V
+ * straight onto an ESP32 pin would damage it.
  *
  * Module caveat: IO16 and IO17 (West red and amber) are only free on an
  * ESP32-WROOM module. On a WROVER they are wired to PSRAM and these two lamps
@@ -27,6 +36,11 @@
 #define PIN_W_RED     17   /* LRCK  -- WROOM only */
 #define PIN_W_AMBER   16   /* DI    -- WROOM only */
 #define PIN_W_GREEN    4   /* DO    */
+
+/* 1 = every green lamp (the four _GREEN pins above and PIN_PED_GREEN) is
+ * wired 5V -> 220R -> LED -> pin and driven open-drain, active low.
+ * 0 = greens wired like every other lamp. lights.c reads only this. */
+#define LAMP_GREEN_ACTIVE_LOW  1
 
 /* Pedestrian crossing head: red and green only, no amber. */
 #define PIN_PED_RED   13   /* D7    */

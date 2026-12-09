@@ -714,15 +714,39 @@ optional: the car's sensors read voltages produced by the junction's lamps.</div
 <p>Clip the three boards together along their long edges so they form one square, about 17 cm each way.
 Board 1 is north, board 2 is the crossroads, board 3 is south. Both USB sockets end up at the east edge,
 so both cables run to the laptop on the same side.</p>
-<p>Every lamp on all three boards is wired the same way, which is the whole point of this layout:</p>
+<p><b>Red and amber lamps</b> are all wired the same way:</p>
 <ol>
 <li>Signal wire from the ESP32 pin into <code>c&lt;s&gt;</code>.</li>
 <li>220 &Omega; resistor from <code>b&lt;s&gt;</code> to <code>b&lt;s+2&gt;</code>.</li>
 <li>LED long leg (anode) into <code>a&lt;s+2&gt;</code>, short leg into the <b>− rail</b> of that same
 board, same column.</li>
 </ol>
+<p><b>Green lamps</b> (the five junction greens and the car's go-soon LED) run from <b>5 V</b> instead, and the
+ESP32 pin switches them on by pulling the LED's short leg to ground. Same resistor and long-leg holes; only
+two things move:</p>
+<ol>
+<li><b>5 V</b> wire into <code>c&lt;s&gt;</code> (where the signal wire used to go).</li>
+<li>220 &Omega; resistor from <code>b&lt;s&gt;</code> to <code>b&lt;s+2&gt;</code> &mdash; unchanged.</li>
+<li>LED long leg (anode) into <code>a&lt;s+2&gt;</code> &mdash; unchanged. Short leg into <code>a&lt;s+1&gt;</code>,
+the empty column the resistor bridges over, <b>not</b> the − rail.</li>
+<li>Signal wire from the ESP32 pin into <code>c&lt;s+1&gt;</code>.</li>
+</ol>
+<div class="warn"><b>Why, and the two rules that keep the ESP32 safe.</b> A green LED drops about 3 V, so from a
+3.3 V pin almost nothing was left across the resistor and the greens were barely visible. From 5 V there is
+about 2 V across it. The firmware drives every green pin <b>open-drain, active low</b>: it pulls the short
+leg to ground (lit) or lets go (dark), and never drives it high.
+<ol style="margin:8px 0 0">
+<li><b>The LED must always sit between 5 V and the pin.</b> 5 V or the 5 V end of the resistor straight onto an
+ESP32 pin will damage it.</li>
+<li><b>5 V never goes on a top + rail.</b> Those are 3V3 and feed the LDR dividers and the crossing button's
+pull-up. Use the <b>bottom + rail</b> as a 5 V bus instead: junction <b>VCC</b> pin → board T bottom + rail, then
+jumpers to the bottom + rails of boards M and B (bridge the mid-board gap on each). That bus feeds the five
+junction greens, South green included. The car's go-soon LED takes a wire straight from the <b>car's VCC</b>
+pin to its <code>c13</code>, never from the bus: the two boards' VCC pins must not be joined.</li>
+</ol>
+The board drawings above still show the old green wiring; the tables below are correct.</div>
 <p>So each light head is three lamps three columns apart, LEDs in a neat row along row a, resistors in
-row b, signal wires landing in row c. Wire one lamp, flash the blink test, confirm it lights, then
+row b, wires landing in row c. Wire one lamp, flash the blink test, confirm it lights, then
 repeat thirteen times.</p>
 </section>
 
@@ -733,18 +757,18 @@ repeat thirteen times.</p>
 <tbody>
 <tr><td><b>North red</b></td><td>D2/IO25</td><td>a45</td><td>board T &middot; c25</td><td>b25 → b27</td><td>a27 + − rail col 27</td><td><span class="sw" style="background:#f2c230"></span></td></tr>
 <tr><td><b>North amber</b></td><td>D3/IO26</td><td>a46</td><td>board T &middot; c28</td><td>b28 → b30</td><td>a30 + − rail col 30</td><td><span class="sw" style="background:#f2c230"></span></td></tr>
-<tr><td><b>North green</b></td><td>D4/IO27</td><td>a47</td><td>board T &middot; c31</td><td>b31 → b33</td><td>a33 + − rail col 33</td><td><span class="sw" style="background:#f2c230"></span></td></tr>
+<tr><td><b>North green</b></td><td>D4/IO27</td><td>a47</td><td>5 V → board T &middot; c31; pin → c32</td><td>b31 → b33</td><td>a33 (long) + a32 (short)</td><td><span class="sw" style="background:#f2c230"></span></td></tr>
 <tr><td><b>Ped red</b></td><td>D7/IO13</td><td>a50</td><td>board T &middot; c14</td><td>b14 → b16</td><td>a16 + − rail col 16</td><td><span class="sw" style="background:#f08a24"></span></td></tr>
-<tr><td><b>Ped green</b></td><td>D8/IO5</td><td>a51</td><td>board T &middot; c17</td><td>b17 → b19</td><td>a19 + − rail col 19</td><td><span class="sw" style="background:#f08a24"></span></td></tr>
+<tr><td><b>Ped green</b></td><td>D8/IO5</td><td>a51</td><td>5 V → board T &middot; c17; pin → c18</td><td>b17 → b19</td><td>a19 (long) + a18 (short)</td><td><span class="sw" style="background:#f08a24"></span></td></tr>
 <tr><td><b>West red</b></td><td>LRCK/IO17</td><td>j59</td><td>board M &middot; c2</td><td>b2 → b4</td><td>a4 + − rail col 4</td><td><span class="sw" style="background:#8e44ad"></span></td></tr>
 <tr><td><b>West amber</b></td><td>DI/IO16</td><td>j58</td><td>board M &middot; c5</td><td>b5 → b7</td><td>a7 + − rail col 7</td><td><span class="sw" style="background:#8e44ad"></span></td></tr>
-<tr><td><b>West green</b></td><td>DO/IO4</td><td>j57</td><td>board M &middot; c8</td><td>b8 → b10</td><td>a10 + − rail col 10</td><td><span class="sw" style="background:#8e44ad"></span></td></tr>
+<tr><td><b>West green</b></td><td>DO/IO4</td><td>j57</td><td>5 V → board M &middot; c8; pin → c9</td><td>b8 → b10</td><td>a10 (long) + a9 (short)</td><td><span class="sw" style="background:#8e44ad"></span></td></tr>
 <tr><td><b>East red</b></td><td>MISO/IO19</td><td>j52</td><td>board M &middot; c51</td><td>b51 → b53</td><td>a53 + − rail col 53</td><td><span class="sw" style="background:#1e9e57"></span></td></tr>
 <tr><td><b>East amber</b></td><td>MOSI/IO23</td><td>j51</td><td>board M &middot; c54</td><td>b54 → b56</td><td>a56 + − rail col 56</td><td><span class="sw" style="background:#1e9e57"></span></td></tr>
-<tr><td><b>East green</b></td><td>SCK/IO18</td><td>j50</td><td>board M &middot; c57</td><td>b57 → b59</td><td>a59 + − rail col 59</td><td><span class="sw" style="background:#1e9e57"></span></td></tr>
+<tr><td><b>East green</b></td><td>SCK/IO18</td><td>j50</td><td>5 V → board M &middot; c57; pin → c58</td><td>b57 → b59</td><td>a59 (long) + a58 (short)</td><td><span class="sw" style="background:#1e9e57"></span></td></tr>
 <tr><td><b>South red</b></td><td>BCLK/IO14</td><td>j55</td><td>board B &middot; c25</td><td>b25 → b27</td><td>a27 + − rail col 27</td><td><span class="sw" style="background:#2f6fdd"></span></td></tr>
 <tr><td><b>South amber</b></td><td>SCL/IO22</td><td>j54</td><td>board B &middot; c28</td><td>b28 → b30</td><td>a30 + − rail col 30</td><td><span class="sw" style="background:#2f6fdd"></span></td></tr>
-<tr><td><b>South green</b></td><td>SDA/IO21</td><td>j53</td><td>board B &middot; c31</td><td>b31 → b33</td><td>a33 + − rail col 33</td><td><span class="sw" style="background:#2f6fdd"></span></td></tr>
+<tr><td><b>South green</b></td><td>SDA/IO21</td><td>j53</td><td>5 V (junction bus) → board B &middot; c31; pin → c32</td><td>b31 → b33</td><td>a33 (long) + a32 (short)</td><td><span class="sw" style="background:#2f6fdd"></span></td></tr>
 </tbody></table></div>
 <h3>Crossing buzzer and button</h3>
 <div class="scroll"><table><thead><tr><th>Part</th><th>Legs</th><th>Signal wire</th><th>Ground jumper</th></tr></thead><tbody>
@@ -764,7 +788,7 @@ would actually face.</p>
 <div class="scroll"><table><thead><tr><th>Lamp</th><th>Pin</th><th>Breakout hole</th><th>Signal wire to</th><th>220 &Omega;</th><th>LED (long leg + short leg)</th><th>Wire</th></tr></thead>
 <tbody>
 <tr><td><b>Waiting (red)</b></td><td>D2/IO25</td><td>a45</td><td>board B &middot; c10</td><td>b10 → b12</td><td>a12 + − rail col 12</td><td><span class="sw" style="background:#e0529c"></span></td></tr>
-<tr><td><b>Go-soon (green)</b></td><td>D3/IO26</td><td>a46</td><td>board B &middot; c13</td><td>b13 → b15</td><td>a15 + − rail col 15</td><td><span class="sw" style="background:#1e9e57"></span></td></tr>
+<tr><td><b>Go-soon (green)</b></td><td>D3/IO26</td><td>a46</td><td>car VCC → board B &middot; c13; pin → c14</td><td>b13 → b15</td><td>a15 (long) + a14 (short)</td><td><span class="sw" style="background:#1e9e57"></span></td></tr>
 </tbody></table></div>
 <h3>Light sensors (GL5528 LDRs)</h3>
 <p>Both sensors sit in <b>row a</b>, two columns from the lamp they watch, so each LDR and its LED

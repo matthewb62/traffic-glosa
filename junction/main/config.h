@@ -28,6 +28,10 @@
 /* Each lamp in the lamp_test diagnostic stays on this long. */
 #define CFG_LAMP_TEST_MS         300u
 
+/* lamp_test on ONE approach: each step is held this long, slow enough to see
+ * a faint glow and say which lamp it is in. Five steps, so 25 s in all. */
+#define CFG_LAMP_SOLO_MS        5000u
+
 /* ------------------------------------------------- control loop (sec. 10) */
 
 #define CFG_CONTROL_PERIOD_MS     10u  /* the hard deadline */
