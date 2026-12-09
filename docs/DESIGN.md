@@ -252,6 +252,7 @@ Pinning real-time tasks to core 1 and WiFi/comms to core 0 is the spec's ESP32 s
 - Control tasks never block on a queue.
 - No `printf`/`ESP_LOG` in priority 8+ tasks in the timed path. Record numbers and report them from the stats task.
 - Control keeps working correctly when the host is unplugged, WiFi drops, MQTT reconnects, or `load on`.
+- **Network bring-up is never fatal.** There is no `ESP_ERROR_CHECK()` anywhere on the WiFi, MQTT or ESP-NOW path on either board. Every call is checked; the first failure logs once, abandons that subsystem and returns, and the board carries on with `wifi:false` in the heartbeat. A board that boot-looped because its radio would not start would be strictly worse than one running the junction with no radio: the lamps are the safety-critical part and the network is a convenience. Concretely, `mqtt_link_net_ready()` gates the `espnow_*` modules, a NULL phase mailbox makes `espnow_tx_publish()` a no-op for the control task, and `espnow_rx_get()` returning false is already how the predictor reads "no broadcast -- use the learned model". `ESP_ERROR_CHECK()` is still used for the lamps, the button and the ADC, where a failure means the board genuinely cannot do its job.
 
 ### Timing evidence
 

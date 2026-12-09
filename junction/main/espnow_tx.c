@@ -38,6 +38,7 @@
 #include "esp_wifi.h"
 
 #include "config.h"
+#include "mqtt_link.h"
 
 static const char *TAG = "espnow_tx";
 
@@ -145,13 +146,41 @@ static void espnow_tx_task(void *arg)
 
 /* ------------------------------------------------------------------ start  */
 
+/*
+ * Nothing here is fatal. Connected mode is the "nice to have" half of the
+ * project; if the radio will not start, the junction runs without it and the
+ * car falls back to the learned model -- which is exactly the behaviour the
+ * `broadcast off` demo step shows deliberately. A board that refused to
+ * control its lamps because ESP-NOW failed would be a far worse outcome than
+ * one that quietly drops back to unconnected operation.
+ *
+ * On any failure: log once, create no task, and leave s_mbox NULL so that
+ * espnow_tx_publish() from the control task is a no-op.
+ */
 void espnow_tx_start(const task_cfg_t *cfg)
 {
-    s_mbox = xQueueCreate(1, sizeof(mbox_t));
-    configASSERT(s_mbox != NULL);
+    /* No WiFi driver means no ESP-NOW. Checked rather than attempted, so the
+     * log says what is actually wrong instead of reporting a confusing
+     * esp_now_init() error. */
+    if (!mqtt_link_net_ready()) {
+        ESP_LOGW(TAG, "wifi driver not up -- no broadcast; the car will use "
+                      "its learned model");
+        return;
+    }
 
-    ESP_ERROR_CHECK(esp_now_init());
-    ESP_ERROR_CHECK(esp_now_register_send_cb(on_sent));
+    s_mbox = xQueueCreate(1, sizeof(mbox_t));
+    if (s_mbox == NULL) {
+        ESP_LOGE(TAG, "out of memory for the phase mailbox -- no broadcast");
+        return;
+    }
+
+    esp_err_t err = esp_now_init();
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "esp_now_init failed (%s) -- no broadcast",
+                 esp_err_to_name(err));
+        return;
+    }
+    (void)esp_now_register_send_cb(on_sent);   /* counters only; not critical */
 
     /* channel 0 = "whatever channel the station is on". That keeps this
      * correct both offline (where mqtt_link pinned the channel) and
@@ -162,17 +191,24 @@ void espnow_tx_start(const task_cfg_t *cfg)
         .encrypt = false,
         .peer_addr = { 0xff, 0xff, 0xff, 0xff, 0xff, 0xff },
     };
-    ESP_ERROR_CHECK(esp_now_add_peer(&peer));
-
-    s_ready = true;
+    err = esp_now_add_peer(&peer);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "esp_now_add_peer failed (%s) -- no broadcast",
+                 esp_err_to_name(err));
+        return;
+    }
 
     uint8_t ch = 0;
     wifi_second_chan_t second = WIFI_SECOND_CHAN_NONE;
     (void)esp_wifi_get_channel(&ch, &second);
 
-    xTaskCreatePinnedToCore(espnow_tx_task, "espnow_tx", cfg->stack, NULL,
-                            cfg->prio, NULL, cfg->core);
+    if (xTaskCreatePinnedToCore(espnow_tx_task, "espnow_tx", cfg->stack, NULL,
+                                cfg->prio, NULL, cfg->core) != pdPASS) {
+        ESP_LOGE(TAG, "could not create the broadcast task -- no broadcast");
+        return;
+    }
 
+    s_ready = true;
     ESP_LOGI(TAG, "broadcasting phase at %u Hz on channel %u, prio %u core %d",
              (unsigned)(1000u / CFG_ESPNOW_PERIOD_MS), (unsigned)ch,
              (unsigned)cfg->prio, (int)cfg->core);

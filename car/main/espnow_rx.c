@@ -30,6 +30,8 @@
 #include "esp_timer.h"
 #include "esp_wifi.h"
 
+#include "mqtt_link.h"
+
 static const char *TAG = "espnow_rx";
 
 static SemaphoreHandle_t s_lock;
@@ -126,18 +128,54 @@ bool espnow_rx_get(espnow_phase_t *out, uint32_t *age_ms)
 
 /* ------------------------------------------------------------------ start  */
 
+/*
+ * Nothing here is fatal. If the radio will not start, the car simply never
+ * hears a broadcast -- which is the same state it is in at an unconnected
+ * junction, and the learned model handles it. The sensing and prediction are
+ * what this board is for and they must run regardless (spec requirement 4).
+ *
+ * On any failure: log once and leave s_lock NULL, which makes
+ * espnow_rx_get() return false, which the predictor already reads as "no
+ * broadcast -- use the model".
+ */
 void espnow_rx_start(void)
 {
-    s_lock = xSemaphoreCreateMutex();
-    configASSERT(s_lock != NULL);
+    if (!mqtt_link_net_ready()) {
+        ESP_LOGW(TAG, "wifi driver not up -- connected mode unavailable, "
+                      "using the learned model only");
+        return;
+    }
 
-    ESP_ERROR_CHECK(esp_now_init());
-    ESP_ERROR_CHECK(esp_now_register_recv_cb(on_recv));
+    s_lock = xSemaphoreCreateMutex();
+    if (s_lock == NULL) {
+        ESP_LOGE(TAG, "out of memory for the packet lock -- learned model only");
+        return;
+    }
+
+    esp_err_t err = esp_now_init();
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "esp_now_init failed (%s) -- learned model only",
+                 esp_err_to_name(err));
+        vSemaphoreDelete(s_lock);
+        s_lock = NULL;
+        return;
+    }
+
+    err = esp_now_register_recv_cb(on_recv);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "esp_now_register_recv_cb failed (%s) -- learned model only",
+                 esp_err_to_name(err));
+        vSemaphoreDelete(s_lock);
+        s_lock = NULL;
+        return;
+    }
 
     /*
      * A receiver does not strictly need a peer entry to hear broadcasts, but
      * adding the broadcast address keeps the driver's filtering predictable
-     * across IDF versions and costs one table slot.
+     * across IDF versions and costs one table slot. A failure is only a
+     * warning: the callback is already registered, so we may well still
+     * receive.
      */
     const esp_now_peer_info_t peer = {
         .channel = 0,               /* whatever channel the station is on */
@@ -145,7 +183,11 @@ void espnow_rx_start(void)
         .encrypt = false,
         .peer_addr = { 0xff, 0xff, 0xff, 0xff, 0xff, 0xff },
     };
-    ESP_ERROR_CHECK(esp_now_add_peer(&peer));
+    err = esp_now_add_peer(&peer);
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "esp_now_add_peer failed (%s); listening anyway",
+                 esp_err_to_name(err));
+    }
 
     uint8_t ch = 0;
     wifi_second_chan_t second = WIFI_SECOND_CHAN_NONE;

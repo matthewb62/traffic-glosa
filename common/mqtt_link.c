@@ -7,6 +7,15 @@
  * ESP-NOW needs the WiFi driver running either way. Call it before any
  * espnow_* module.
  *
+ * NOTHING ON THIS PATH IS FATAL. There is not a single ESP_ERROR_CHECK() in
+ * this file, and that is deliberate: the board is a traffic light controller,
+ * and spec requirement 4 says the real-time control must keep working
+ * "regardless of what else the system is doing". A radio that will not
+ * initialise is a reason to run without a radio, never a reason to stop
+ * controlling the lights. So every call is checked, the first failure logs
+ * once and abandons network bring-up, mqtt_link_wifi_up() keeps reporting
+ * false in the heartbeat, and the lights carry on.
+ *
  * WHAT IS NOT: the MQTT client itself. The CS4447 broker address, credentials
  * and topic naming are still TBD from the lecturer, so rather than ship code
  * nobody has watched connect, the publish path is still a no-op and
@@ -28,7 +37,7 @@
 #include <string.h>
 
 #include "freertos/FreeRTOS.h"
-#include "freertos/event_groups.h"
+#include "freertos/task.h"
 
 #include "esp_err.h"
 #include "esp_event.h"
@@ -42,11 +51,13 @@
 static const char *TAG = "mqtt_link";
 
 static bool s_wifi_up;          /* associated and holding an IP */
-static bool s_wifi_started;     /* driver running (true even when offline) */
+static bool s_net_ready;        /* the WiFi DRIVER came up (ESP-NOW can work) */
+static bool s_tried;            /* bring-up has been attempted */
 static int  s_retries;
 
-bool mqtt_link_wifi_up(void) { return s_wifi_up; }
-bool mqtt_link_mqtt_up(void) { return false; }   /* no client yet */
+bool mqtt_link_wifi_up(void)   { return s_wifi_up; }
+bool mqtt_link_mqtt_up(void)   { return false; }   /* no client yet */
+bool mqtt_link_net_ready(void) { return s_net_ready; }
 
 void mqtt_link_publish(const char *json, size_t len)
 {
@@ -55,6 +66,26 @@ void mqtt_link_publish(const char *json, size_t len)
     (void)json;
     (void)len;
 }
+
+/*
+ * Abandon network bring-up on the first failure, without taking the board
+ * down with it.
+ *
+ * Deliberately NOT ESP_ERROR_CHECK(), which panics and reboots. A board that
+ * boot-loops because its radio would not start is strictly worse than one
+ * that runs the junction with no radio: the lamps are the safety-critical
+ * part, the network is a convenience. `return` here leaves this function
+ * early with s_net_ready still false, which every caller already handles.
+ */
+#define NET_TRY(expr)                                                        \
+    do {                                                                     \
+        const esp_err_t _err = (expr);                                       \
+        if (_err != ESP_OK) {                                                \
+            ESP_LOGE(TAG, "%s failed (%s) -- running with no network",        \
+                     #expr, esp_err_to_name(_err));                          \
+            return;                                                          \
+        }                                                                    \
+    } while (0)
 
 /* --------------------------------------------------------------- events    */
 
@@ -70,10 +101,9 @@ static void on_wifi_event(void *arg, esp_event_base_t base,
                           int32_t id, void *data)
 {
     (void)arg;
-    (void)data;
 
     if (base == WIFI_EVENT && id == WIFI_EVENT_STA_START) {
-        esp_wifi_connect();
+        (void)esp_wifi_connect();
         return;
     }
 
@@ -92,7 +122,7 @@ static void on_wifi_event(void *arg, esp_event_base_t base,
         s_retries++;
 
         vTaskDelay(pdMS_TO_TICKS(2000));
-        esp_wifi_connect();
+        (void)esp_wifi_connect();
         return;
     }
 
@@ -112,51 +142,80 @@ void mqtt_link_start(QueueHandle_t cmd_q, const char *dev)
     (void)cmd_q;   /* used once the MQTT client lands */
     (void)dev;
 
-    if (s_wifi_started) {
+    if (s_tried) {
         return;
     }
+    s_tried = true;
 
     /* NVS: the WiFi driver keeps calibration data here. A fresh or
      * repartitioned flash comes back NO_FREE_PAGES, which is recoverable by
-     * erasing -- worth handling, because it otherwise bricks the first boot
+     * erasing -- worth handling, because it otherwise blocks the first boot
      * after a partition change. */
     esp_err_t err = nvs_flash_init();
     if (err == ESP_ERR_NVS_NO_FREE_PAGES || err == ESP_ERR_NVS_NEW_VERSION_FOUND) {
-        ESP_ERROR_CHECK(nvs_flash_erase());
-        err = nvs_flash_init();
+        if (nvs_flash_erase() == ESP_OK) {
+            err = nvs_flash_init();
+        }
     }
-    ESP_ERROR_CHECK(err);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "nvs_flash_init failed (%s) -- running with no network",
+                 esp_err_to_name(err));
+        return;
+    }
 
-    ESP_ERROR_CHECK(esp_netif_init());
-    ESP_ERROR_CHECK(esp_event_loop_create_default());
-    esp_netif_create_default_wifi_sta();
+    NET_TRY(esp_netif_init());
 
-    const wifi_init_config_t init = WIFI_INIT_CONFIG_DEFAULT();
-    ESP_ERROR_CHECK(esp_wifi_init(&init));
-
-    /* Keep the config in RAM. Writing the SSID to flash on every boot is
-     * pointless here and it is one less place a credential can persist. */
-    ESP_ERROR_CHECK(esp_wifi_set_storage(WIFI_STORAGE_RAM));
-    ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
+    /* INVALID_STATE just means somebody already created the default loop,
+     * which is success as far as we are concerned. */
+    err = esp_event_loop_create_default();
+    if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) {
+        ESP_LOGE(TAG, "esp_event_loop_create_default failed (%s) -- no network",
+                 esp_err_to_name(err));
+        return;
+    }
 
     const char *ssid = CONFIG_GLOSA_WIFI_SSID;
     const bool  have_creds = (ssid[0] != '\0');
 
+    /*
+     * The TCP/IP netif is created ONLY when there are credentials to use it.
+     * ESP-NOW works at the WiFi driver level, below lwIP, so connected mode
+     * needs no netif at all. Skipping it offline saves the RAM, and it also
+     * removes a failure path we could not make non-fatal if we wanted to:
+     * esp_netif_create_default_wifi_sta() has an assert() on allocation
+     * inside the IDF.
+     */
+    if (have_creds && esp_netif_create_default_wifi_sta() == NULL) {
+        ESP_LOGE(TAG, "could not create the wifi netif -- running with no network");
+        return;
+    }
+
+    const wifi_init_config_t init = WIFI_INIT_CONFIG_DEFAULT();
+    NET_TRY(esp_wifi_init(&init));
+
+    /* Keep the config in RAM. Writing the SSID to flash on every boot is
+     * pointless here and it is one less place a credential can persist. */
+    NET_TRY(esp_wifi_set_storage(WIFI_STORAGE_RAM));
+    NET_TRY(esp_wifi_set_mode(WIFI_MODE_STA));
+
     if (have_creds) {
-        ESP_ERROR_CHECK(esp_event_handler_instance_register(
+        NET_TRY(esp_event_handler_instance_register(
             WIFI_EVENT, ESP_EVENT_ANY_ID, on_wifi_event, NULL, NULL));
-        ESP_ERROR_CHECK(esp_event_handler_instance_register(
+        NET_TRY(esp_event_handler_instance_register(
             IP_EVENT, IP_EVENT_STA_GOT_IP, on_wifi_event, NULL, NULL));
 
         wifi_config_t wc = { 0 };
         strncpy((char *)wc.sta.ssid, ssid, sizeof(wc.sta.ssid) - 1);
         strncpy((char *)wc.sta.password, CONFIG_GLOSA_WIFI_PASSWORD,
                 sizeof(wc.sta.password) - 1);
-        ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA, &wc));
+        NET_TRY(esp_wifi_set_config(WIFI_IF_STA, &wc));
     }
 
-    ESP_ERROR_CHECK(esp_wifi_start());
-    s_wifi_started = true;
+    NET_TRY(esp_wifi_start());
+
+    /* The driver is up. ESP-NOW can now initialise even if we never associate
+     * with an access point. */
+    s_net_ready = true;
 
     if (!have_creds) {
         /*
@@ -164,18 +223,27 @@ void mqtt_link_start(QueueHandle_t cmd_q, const char *dev)
          * is affected -- this is spec requirement 6, that control keeps
          * working whether or not the host or network is there.
          *
-         * The driver is still started, and we pin the channel, because
-         * ESP-NOW only reaches peers on the SAME channel. With no AP to
-         * follow, both boards sit on CONFIG_GLOSA_ESPNOW_CHANNEL and
-         * connected mode works with no infrastructure at all -- which is how
-         * it will be demonstrated. Once WiFi credentials ARE set, the channel
-         * is the AP's instead, so BOTH boards must join the same AP or
-         * ESP-NOW will go quiet. That trap is documented in the README.
+         * We still pin the channel, because ESP-NOW only reaches peers on the
+         * SAME channel. With no AP to follow, both boards sit on
+         * CONFIG_GLOSA_ESPNOW_CHANNEL and connected mode works with no
+         * infrastructure at all -- which is how it will be demonstrated. Once
+         * WiFi credentials ARE set the channel is the AP's instead, so BOTH
+         * boards must join the same AP or ESP-NOW will go quiet. That trap is
+         * documented in the README.
+         *
+         * A failure here is only a warning: ESP-NOW may still work if both
+         * boards happen to be on the same default channel.
          */
-        ESP_ERROR_CHECK(esp_wifi_set_channel(CONFIG_GLOSA_ESPNOW_CHANNEL,
-                                             WIFI_SECOND_CHAN_NONE));
-        ESP_LOGI(TAG, "no wifi credentials: offline, driver up on channel %d "
-                      "for ESP-NOW", CONFIG_GLOSA_ESPNOW_CHANNEL);
+        err = esp_wifi_set_channel(CONFIG_GLOSA_ESPNOW_CHANNEL,
+                                   WIFI_SECOND_CHAN_NONE);
+        if (err != ESP_OK) {
+            ESP_LOGW(TAG, "could not pin channel %d (%s); ESP-NOW may not reach "
+                          "the other board", CONFIG_GLOSA_ESPNOW_CHANNEL,
+                     esp_err_to_name(err));
+        } else {
+            ESP_LOGI(TAG, "no wifi credentials: offline, driver up on channel %d "
+                          "for ESP-NOW", CONFIG_GLOSA_ESPNOW_CHANNEL);
+        }
     } else {
         ESP_LOGI(TAG, "wifi starting, ssid set via menuconfig");
     }

@@ -30,3 +30,15 @@ void mqtt_link_publish(const char *json, size_t len);
 /* Link state for the heartbeat. */
 bool mqtt_link_wifi_up(void);
 bool mqtt_link_mqtt_up(void);
+
+/*
+ * True if the WiFi DRIVER came up, which is a weaker claim than
+ * mqtt_link_wifi_up(): it is true when running offline with no credentials,
+ * because ESP-NOW works at the driver level and needs no association.
+ *
+ * The espnow_* modules check this before touching esp_now_*, so that a board
+ * whose radio would not start simply runs without connected mode instead of
+ * failing. Nothing on the network path is ever fatal -- the lamps and the
+ * car's sensing must run regardless (spec requirement 4).
+ */
+bool mqtt_link_net_ready(void);
