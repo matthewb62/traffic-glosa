@@ -1,5 +1,20 @@
 # Host-side Python dependencies, pinned so the three of us run the same thing.
 #
+#   python -m pip install -r host/requirements.txt
+#
+# Installing needs the internet once. RUNNING does not: the dashboard serves
+# everything it needs from host/static/ with no CDN, because the interview
+# room may be offline.
+#
 # console.py (the bench serial console) needs only pyserial.
-# The web dashboard will add fastapi + uvicorn here when it is written.
 pyserial==3.5
+
+# server.py (the web dashboard).
+fastapi==0.115.6
+uvicorn==0.34.0
+
+# uvicorn needs a WebSocket implementation and does NOT pull one in by
+# itself -- without this, /ws returns 404 and the dashboard shows no data at
+# all while looking otherwise fine. Listed explicitly rather than via
+# uvicorn[standard], which drags in uvloop/httptools we do not use.
+websockets==17.4

@@ -1,0 +1,336 @@
+/*
+ * style.css -- dark "night city" theme for the traffic-glosa dashboard.
+ *
+ * Two constraints drove this: it has to fit a 1366x768 laptop, and it has to
+ * be readable from the back of a room on a projector. So the hero view gets
+ * the space, type is large, and colour carries meaning (red/amber/green mean
+ * exactly what they mean on the table) with a text label beside anything
+ * important, because projectors mangle colour and some people cannot
+ * distinguish red from green.
+ *
+ * No web fonts: the room may be offline, so this uses the system stack.
+ */
+
+:root {
+  --bg:        #080a0f;
+  --bg2:       #0e1118;
+  --panel:     #121620;
+  --panel2:    #171c28;
+  --line:      #222a38;
+  --ink:       #e8edf7;
+  --ink-dim:   #93a0b8;
+  --ink-faint: #5d6a80;
+
+  --red:    #ff3b30;
+  --amber:  #ffb020;
+  --green:  #27d17c;
+  --cyan:   #27c4f5;
+  --violet: #9b7bff;
+
+  --asphalt:   #16181d;
+  --asphalt-2: #1b1e25;
+  --kerb:      #272c36;
+  --paint:     #c9d3e4;
+
+  --mono: ui-monospace, "Cascadia Mono", "SF Mono", Menlo, Consolas, monospace;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--sans);
+  overflow: hidden;
+}
+
+/* ------------------------------------------------------------- top bar --- */
+
+#topbar {
+  height: 46px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 0 14px;
+  background: linear-gradient(180deg, var(--bg2), var(--bg));
+  border-bottom: 1px solid var(--line);
+}
+
+.brand { display: flex; align-items: baseline; gap: 9px; white-space: nowrap; }
+.brand strong { font-size: 17px; letter-spacing: .2px; }
+.brand .sub { color: var(--ink-faint); font-size: 12px; }
+
+.dot-live {
+  width: 9px; height: 9px; border-radius: 50%;
+  background: var(--ink-faint); align-self: center;
+  transition: background .2s, box-shadow .2s;
+}
+.dot-live.up { background: var(--green); box-shadow: 0 0 10px var(--green); }
+.dot-live.down { background: var(--red); box-shadow: 0 0 10px var(--red); }
+
+.badges { display: flex; gap: 8px; margin-left: auto; }
+
+.bdg {
+  display: flex; align-items: center; gap: 8px;
+  background: var(--panel); border: 1px solid var(--line);
+  border-radius: 7px; padding: 4px 9px;
+  font-size: 11px; font-family: var(--mono);
+}
+.bdg .who { font-weight: 700; letter-spacing: .4px; text-transform: uppercase; }
+.bdg .pip {
+  width: 7px; height: 7px; border-radius: 50%;
+  background: var(--ink-faint);
+}
+.bdg .pip.on  { background: var(--green); }
+.bdg .pip.off { background: #3a4150; }
+.bdg .pip.bad { background: var(--red); }
+.bdg.stale { border-color: var(--red); box-shadow: 0 0 0 1px rgba(255,59,48,.25) inset; }
+.bdg .age { color: var(--ink-dim); min-width: 42px; text-align: right; }
+
+.topright { font-size: 11px; color: var(--ink-faint); }
+kbd {
+  font-family: var(--mono); font-size: 10px;
+  border: 1px solid var(--line); border-bottom-width: 2px;
+  border-radius: 4px; padding: 1px 5px; background: var(--panel);
+}
+
+/* -------------------------------------------------------------- layout --- */
+
+#layout {
+  height: calc(100% - 46px);
+  display: grid;
+  grid-template-columns: 310px minmax(0, 1fr) 330px;
+  gap: 10px;
+  padding: 10px;
+}
+
+.panel {
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}
+.panel::-webkit-scrollbar { width: 8px; }
+.panel::-webkit-scrollbar-thumb { background: var(--line); border-radius: 4px; }
+
+.card {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  padding: 11px 12px 13px;
+}
+
+.card h2 {
+  margin: 0 0 9px;
+  font-size: 12px;
+  letter-spacing: .9px;
+  text-transform: uppercase;
+  color: var(--ink-dim);
+  display: flex; align-items: center; gap: 8px;
+}
+.card h3 {
+  margin: 13px 0 6px;
+  font-size: 10.5px; letter-spacing: .7px; text-transform: uppercase;
+  color: var(--ink-faint);
+}
+.tag {
+  margin-left: auto; font-family: var(--mono); font-size: 10px;
+  color: var(--ink-faint); text-transform: none; letter-spacing: 0;
+}
+
+/* ---------------------------------------------------------------- hero --- */
+
+#hero {
+  min-width: 0; min-height: 0;
+  background:
+    radial-gradient(ellipse at 50% 42%, #141a26 0%, #0a0d13 58%, #06080c 100%);
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+#junctionSvg { width: 100%; height: 100%; display: block; }
+
+/* ------------------------------------------------------------- timing --- */
+
+.bigrow { display: flex; align-items: center; gap: 10px; }
+.bignum { display: flex; flex-direction: column; line-height: 1; }
+.bignum .num { font-family: var(--mono); font-size: 38px; font-weight: 700; }
+.bignum .num.ok  { color: var(--green); }
+.bignum .num.bad { color: var(--red); }
+.bignum .lbl {
+  font-size: 10px; letter-spacing: .7px; text-transform: uppercase;
+  color: var(--ink-faint); margin-top: 4px;
+}
+
+.loadflag {
+  margin-left: auto;
+  font-family: var(--mono); font-size: 11px; font-weight: 700;
+  color: #120c00; background: var(--amber);
+  padding: 4px 8px; border-radius: 5px;
+  animation: pulse 1.4s ease-in-out infinite;
+}
+@keyframes pulse { 50% { opacity: .55; } }
+
+/* The whole card lights up while the hog is running, so a screenshot of the
+ * timing evidence cannot be mistaken for an idle capture. */
+#cardTiming.loaded { border-color: var(--amber); box-shadow: 0 0 0 1px rgba(255,176,32,.18) inset; }
+
+.chartwrap {
+  margin-top: 9px; height: 130px;
+  background: var(--bg2); border: 1px solid var(--line); border-radius: 7px;
+}
+.chartwrap.short { height: 92px; }
+.chartwrap svg { width: 100%; height: 100%; display: block; }
+
+.legend {
+  display: flex; gap: 11px; margin-top: 6px;
+  font-size: 10px; color: var(--ink-faint); font-family: var(--mono);
+}
+.legend i.sw {
+  display: inline-block; width: 11px; height: 3px; border-radius: 2px;
+  margin-right: 4px; vertical-align: middle;
+}
+.sw.max { background: var(--amber); }
+.sw.avg { background: var(--cyan); }
+.sw.min { background: var(--violet); }
+.sw.dl  { background: var(--red); }
+
+.statgrid {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px;
+  margin-top: 9px; font-family: var(--mono); font-size: 12px;
+}
+.statgrid div { display: flex; justify-content: space-between; }
+.statgrid .lbl { color: var(--ink-faint); }
+
+/* ---------------------------------------------------------- resources --- */
+
+.rtwrap { max-height: 252px; overflow-y: auto; }
+#rtTable { width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: 11px; }
+#rtTable th {
+  text-align: left; font-weight: 600; color: var(--ink-faint);
+  border-bottom: 1px solid var(--line); padding: 3px 4px;
+  position: sticky; top: 0; background: var(--panel);
+}
+#rtTable td { padding: 3px 4px; border-bottom: 1px solid rgba(34,42,56,.5); }
+#rtTable td.n { text-align: right; }
+#rtTable tr.rt { color: var(--green); }
+#rtTable tr.hog { color: var(--amber); }
+#rtTable tr.idle { color: var(--ink-faint); }
+.cpubar {
+  position: relative; height: 11px; min-width: 52px;
+  background: var(--bg2); border-radius: 3px; overflow: hidden;
+}
+.cpubar > i {
+  position: absolute; inset: 0 auto 0 0; display: block;
+  background: var(--cyan); opacity: .55;
+}
+.cpubar > span {
+  position: relative; display: block; text-align: right;
+  padding-right: 3px; font-size: 9.5px; line-height: 11px;
+}
+.muted { color: var(--ink-faint); }
+
+/* ------------------------------------------------------------ controls --- */
+
+.btnrow { display: flex; gap: 6px; margin-bottom: 6px; flex-wrap: wrap; }
+
+button {
+  flex: 1 1 auto;
+  background: var(--panel2);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  padding: 7px 8px;
+  font-family: var(--sans);
+  font-size: 12px;
+  cursor: pointer;
+  transition: background .12s, border-color .12s, transform .06s;
+  position: relative;
+  white-space: nowrap;
+}
+button:hover  { background: #1e2533; border-color: #2e3850; }
+button:active { transform: translateY(1px); }
+button.warn { color: #ffd9d6; }
+button.good { color: #c9f7e0; }
+button.key  { color: #e5dcff; border-color: #38305c; }
+
+/* Ack feedback: every control shows whether the device accepted it. */
+button.pending { border-color: var(--cyan); }
+button.acked   { border-color: var(--green); background: rgba(39,209,124,.14); }
+button.failed  { border-color: var(--red);   background: rgba(255,59,48,.16); }
+
+button.mini {
+  flex: 0 0 auto; margin-left: auto; padding: 2px 7px; font-size: 10px;
+}
+
+.slider { margin-bottom: 7px; }
+.slider .top {
+  display: flex; justify-content: space-between;
+  font-family: var(--mono); font-size: 11px; color: var(--ink-dim);
+}
+.slider input[type=range] { width: 100%; accent-color: var(--green); }
+
+/* ----------------------------------------------------------------- log --- */
+
+.logfilter { display: flex; gap: 7px; align-items: center; margin-bottom: 6px; }
+.logfilter input[type=text] {
+  flex: 1; min-width: 0;
+  background: var(--bg2); color: var(--ink);
+  border: 1px solid var(--line); border-radius: 6px;
+  padding: 5px 7px; font-family: var(--mono); font-size: 11px;
+}
+.chk { font-size: 10px; color: var(--ink-faint); display: flex; gap: 4px; align-items: center; white-space: nowrap; }
+
+.logbody {
+  height: 190px; overflow-y: auto;
+  background: var(--bg2); border: 1px solid var(--line); border-radius: 7px;
+  padding: 5px 7px;
+  font-family: var(--mono); font-size: 10.5px; line-height: 1.5;
+}
+.logbody .row { white-space: pre-wrap; word-break: break-all; color: var(--ink-dim); }
+.logbody .row.j { border-left: 2px solid var(--cyan); padding-left: 5px; }
+.logbody .row.c { border-left: 2px solid var(--violet); padding-left: 5px; }
+.logbody .row.err { color: #ff9a92; }
+.logbody .row.tx  { color: var(--green); }
+
+/* --------------------------------------------------------------- toast --- */
+
+.toast {
+  position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%);
+  background: var(--panel2); border: 1px solid var(--line);
+  border-radius: 8px; padding: 9px 15px; font-size: 13px;
+  box-shadow: 0 10px 30px rgba(0,0,0,.55);
+  z-index: 50;
+}
+.toast.bad { border-color: var(--red); color: #ffd9d6; }
+
+/* --------------------------------------------- presentation mode (P) ----- */
+
+body.present #layout { grid-template-columns: minmax(0, 1fr); }
+body.present .panel  { display: none; }
+body.present #topbar { height: 38px; }
+body.present #hero   { border-radius: 0; }
+body.present .brand .sub { display: none; }
+
+/* ---------------------------------------------------- small laptops ------ */
+
+@media (max-width: 1500px) {
+  #layout { grid-template-columns: 280px minmax(0, 1fr) 300px; }
+}
+@media (max-width: 1280px) {
+  /* Below this the hero stops being the point, so stack and let it scroll. */
+  #layout {
+    grid-template-columns: minmax(0, 1fr) 300px;
+    grid-template-rows: minmax(0, 1fr);
+  }
+  #panelLeft { display: none; }
+  body.showleft #panelLeft { display: flex; }
+}
