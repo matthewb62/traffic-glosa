@@ -281,6 +281,13 @@ The team decided to use software timing logs instead of a logic analyser; say so
   - Auto-detects or takes `--junction PORT --car PORT`, reconnects on unplug, parses `{`-lines, and ignores the rest.
   - Fans messages out to browsers over one WebSocket and forwards commands back with ids.
   - `--demo` runs built-in fake devices, so the dashboard works with no hardware.
+  - `--mqtt` connects to the course broker (paho-mqtt, its own thread, reconnecting 1–30 s) and records every telemetry message into SQLite: `host/data/history-real.db` for `cs4447/glosa/...` and `host/data/history-sim.db` for `cs4447/glosa-simulation/...`. Two files, so simulated data cannot reach a graph of the real boards even through a query bug. Without `--mqtt` the server stays offline but still serves saved history. Nothing is pruned.
+  - **History is placed on the board's clock.** Each message is stored at `offset + ms/1000`, where `offset` is the smallest (arrival time − `ms`/1000) since that board booted. A line buffered during an outage arrives late but lands where it happened; `ms` going backwards marks a reboot.
+  - `GET /api/history?source=real|sim&minutes=N` returns the four History series, computed from the stored messages when asked (`host/history.py`, tested by `host/test_history.py`):
+    - **Prediction error:** each time the car sees South turn green, the countdown it showed 10 s earlier compared with when green came, on the car's clock only, tagged `broadcast` or `learned`.
+    - **Deadline misses:** the increase in each board's `misses` total per minute (a total that drops was reset), the worst period, and whether `load` was on.
+    - **Links:** spans of online / WiFi only / offline / not set up, and no data where heartbeats stop for over 3 s.
+    - **Learning:** the car's confidence, learned cycle length and cycle count, one point per 5 s.
 - **Front end:** a single page, vanilla HTML/CSS/JS with no build step, served by the server. It should look great on a laptop projector, dark theme, and include:
   - **Junction view:** an animated top-down crossroads with N/E/S/W light heads and the pedestrian crossing, matching the physical layout. It shows the current phase, a time-remaining ring, rush mode and active approaches.
   - **Car view:** a big countdown to South green, a confidence bar, the source badge (`learned` / `broadcast`), cycles learned, the cycle length, and live raw LDR readings with thresholds.

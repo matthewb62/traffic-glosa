@@ -9,6 +9,11 @@ sdkconfig
 sdkconfig.old
 sdkconfig.ci
 
+# Host history databases (server.py --mqtt): local recordings, not source.
+# The folder itself is kept (via .gitkeep) so everyone has it after a pull.
+host/data/*
+!host/data/.gitkeep
+
 # Python
 venv/
 .venv/
