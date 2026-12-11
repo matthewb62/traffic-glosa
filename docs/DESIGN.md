@@ -25,7 +25,7 @@ Green Light Optimal Speed Advisory (GLOSA) tells a driver how long until a red l
 | Junction ESP32 (FireBeetle DFR0478) | 4-approach traffic light with 2–4 approaches active, a pedestrian crossing (button + buzzer), and the hard real-time control loop |
 | Car ESP32 (FireBeetle DFR0478) | Two GL5528 LDRs beside the junction's **South** red and South green lamps. Learns the cycle, predicts time to South green, counts down on two LEDs + a buzzer |
 | Host: web dashboard | A Python server that bridges both USB serial ports to a browser dashboard over WebSocket. Shows everything live and sends every command |
-| Cloud | Course MQTT broker (mosquitto) + Grafana on the ISE server. Both boards publish telemetry and take commands. Broker address, credentials and topics are **not known yet** |
+| Cloud | Course MQTT broker (mosquitto) + Grafana on the ISE server. Both boards publish telemetry and take commands. Broker `mqtt://alderaan.software-engineering.ie` (port 1883, no login), team `glosa` |
 | ESP-NOW | Junction → car broadcast of the current phase and time-to-green for every approach (connected mode) |
 
 ## 3. Hardware as wired (see `docs/wiring-guide.html`)
@@ -116,13 +116,14 @@ One approach is green at a time, in the fixed order **N → E → S → W**, ski
 - Every message has `t` (type), `dev` (`junction` or `car`), `seq` and `ms` (uptime).
 - Every host command has an `id`, and the device always replies `ack` with the same `id`, `ok`, and `err` when not ok.
 - Heartbeat every 1 s. The host treats 3 s of silence as disconnected; the device keeps running either way.
+- `wifi_set` in the heartbeat is false when no WiFi SSID was set in menuconfig, so the host can say "WiFi not set up" instead of just "offline". `wifi` is whether the board is on the network right now.
 - Unknown fields and commands are ignored, with `ack ok:false err:"unknown"`.
 
 | Direction | `t` | Example |
 | --- | --- | --- |
 | Junction → host | `state` | `{"t":"state","dev":"junction","seq":41,"ms":53210,"approach":"N","light":"GREEN","remaining_ms":4200,"ped":"RED","ped_waiting":false,"n_active":4,"mode":"normal","running":true,"broadcast":true,"load":false,"green_ms":[5000,5000,5000,5000]}`. Sent on every change and every 500 ms |
 | Car → host | `pred` | `{"t":"pred","dev":"car","seq":12,"ms":53300,"watching":"S","light":"RED","eta_green_ms":5400,"conf":0.82,"src":"learned","cycles":3,"cycle_ms":40020,"raw":[1830,410]}`. Sent every 200 ms |
-| Either → host | `hb` | `{"t":"hb","dev":"car","seq":13,"ms":54000,"wifi":true,"mqtt":false,"heap":181234}` |
+| Either → host | `hb` | `{"t":"hb","dev":"car","seq":13,"ms":54000,"wifi_set":true,"wifi":true,"mqtt":false,"heap":181234}` |
 | Either → host | `ack` | `{"t":"ack","dev":"junction","id":7,"ok":true}` |
 | Either → host | `stats` | `{"t":"stats","dev":"junction","period_us":{"min":9990,"avg":10000,"max":10042},"exec_us":{"max":38},"misses":0,"drops":0,"load":true,"hist":[0,0,5210,3,0,0,0,0]}`. Every 1 s, and on request |
 | Either → host | `rt` | `{"t":"rt","dev":"junction","tasks":[{"name":"lights","prio":10,"core":1,"cpu":0.4,"stack_free":1820}]}`. From `vTaskGetRunTimeStats` + `uxTaskGetStackHighWaterMark`. On request |
@@ -137,7 +138,17 @@ Example command: `{"t":"cmd","id":7,"cmd":"set_timing","approach":"S","green_ms"
 
 With an `approach` field (`{"t":"cmd","id":1,"cmd":"lamp_test","approach":"E"}`) it tests that one head slowly, to chase a wiring fault: every other lamp dark, then five 5 s steps (all dark, red only, amber only, green only, all dark), so about 25 s. Only one pin is ever high, so any second LED that glows during a step is a sneak path on the breadboard, not the firmware. The field was added as optional so the original command is unchanged; an invalid approach is acked `bad_args`. The bench console sends it with `e` (East) or `lt <N|E|S|W>`.
 
-MQTT topics (to confirm with the lecturer): `cs4447/<team>/<dev>/telemetry` (publish) and `cs4447/<team>/<dev>/cmd` (subscribe). Commands arriving by MQTT go into the same command queue as serial ones.
+MQTT topics: `cs4447/glosa/<dev>/telemetry` (publish) and `cs4447/glosa/<dev>/cmd` (subscribe), where `<dev>` is `junction` or `car`. Every line a board sends over serial is also published, except `rt` (over 256 bytes, on request only), so the topic and the serial stream carry the same telemetry. A command published to `.../cmd` goes through `comms_submit_cmd()`, the same function the serial RX task uses, so it is parsed, queued and acked identically; the ack comes back on `.../telemetry`. QoS 0 throughout: telemetry is replaced every second, so a resend would only deliver something already stale.
+
+Simulated data never uses these topics. A simulated board (Wokwi, built with the team name `glosa-simulation`) publishes under `cs4447/glosa-simulation/...`, so it can never be mistaken for the real boards.
+
+#### MQTT link (`common/mqtt_link.c`)
+
+- **No WiFi set up, no network.** No SSID or password is committed. With the SSID empty the board logs one line saying how to set it in menuconfig, sends `wifi_set:false` in the heartbeat, and runs offline with ESP-NOW on its fixed channel. A default SSID would have made every board that lacks the password search for the hotspot for ever, hopping channels and breaking ESP-NOW.
+- **Outbox: 64 lines, oldest dropped.** `mqtt_link_publish()` copies the line into a fixed ring of 64 × 256-byte slots (about 16.5 KB of static RAM) and returns; it never touches the network, so the comms tasks cannot be held up by it. The ring is guarded by a spinlock held for one `memcpy` only. At about 4 lines/s (junction) and 7 lines/s (car), 64 slots hold the last 10–15 s of an outage; anything older is dropped on purpose, because recent telemetry is worth more than stale.
+- **The `mqtt` task (priority 3, core 0)** sleeps until notified (a new line, a connect or disconnect, or WiFi returning), sends the outbox while connected, and owns reconnecting. esp-mqtt's own socket task runs alongside it at the same priority, pinned to core 0 by `sdkconfig.defaults` (`CONFIG_MQTT_USE_CORE_0`), so nothing with a radio in it runs on the real-time core.
+- **Reconnect with backoff.** esp-mqtt's fixed-interval auto-reconnect is off. After a failed attempt or a dropped link the task waits 1 s, then 2, 4, 8, 16, and 30 s at most. It does not try at all while WiFi is down, and when WiFi comes back it reconnects at once instead of finishing the backoff. Keepalive is 10 s, so a dead link is noticed in about 15 s rather than esp-mqtt's default 2 minutes.
+- **Never fatal.** Every MQTT set-up failure logs once and leaves the board running without MQTT, like the WiFi path.
 
 ## 8. Shared types (`common/include/protocol.h`)
 
@@ -210,7 +221,7 @@ Shared modules in `common/` are told their priority, core and stack through a `t
 | --- | --- |
 | `common/protocol` | JSON ⇄ structs (`cJSON`) |
 | `common/comms` | `void comms_start(QueueHandle_t cmd_q, QueueHandle_t status_q, const char *dev, const task_cfg_t *cfg)`: UART RX/TX tasks, heartbeat, forwards status to MQTT. Also `comms_send_line()` for pre-formatted lines (`rt`) |
-| `common/mqtt_link` | WiFi + MQTT task, an offline ring buffer (e.g. 64 messages, oldest dropped), reconnect with backoff, and commands into `cmd_q` |
+| `common/mqtt_link` | `void mqtt_link_start(QueueHandle_t cmd_q, const char *dev, const task_cfg_t *cfg)`: WiFi bring-up, the MQTT task, a 64-line outbox (oldest dropped), reconnect with backoff, commands into `cmd_q` via `comms_submit_cmd()`. `mqtt_link_publish()` is called for every line comms sends |
 | `junction/lights_fsm` | **Pure logic, no FreeRTOS:** `fsm_init`, `fsm_tick(ms)`, `fsm_command(...)`, `fsm_request_crossing`, `fsm_outputs(...)` |
 | `junction/lights` | `void lights_start(QueueHandle_t cmd_q, QueueHandle_t status_q, const task_cfg_t *cfg)`: the 10 ms control task driving GPIOs from the FSM |
 | `junction/pedestrian` | `void pedestrian_start(void)`: ISR → task notification → debounce → `lights_request_crossing()` |
@@ -235,7 +246,7 @@ Queue sizes: `cmd_q` 8, `status_q` 16, `event_q` 16. Control tasks send with **t
 | Junction | Pedestrian handler | 8 | 1 | ISR notification | Fast response, but deferred out of the ISR |
 | Junction | Serial RX / TX | 5 | 0 | UART / queue | Host link; can wait |
 | Junction | ESP-NOW broadcast | 4 | 0 | 200 ms | Nice to have |
-| Junction | MQTT + WiFi | 3 | 0 | Events / 1 s | Slow, bursty network |
+| Junction | MQTT + WiFi | 3 | 0 | Task notification / 500 ms | Slow, bursty network; esp-mqtt's socket task also on core 0 |
 | Junction | Stats / runtime stats | 2 | 0 | 1 s | Reporting only |
 | Junction | Load hog (test only) | 1 | 1 | `load on` | Proves priorities protect control |
 | Car | Sensor sampling | 10 | 1 | `vTaskDelayUntil` 10 ms | Data acquisition must be periodic |
@@ -288,7 +299,7 @@ The team decided to use software timing logs instead of a logic analyser; say so
 - `rt` is built from `uxTaskGetSystemState()` rather than the `vTaskGetRunTimeStats()` text the spec names, because the formatted version loses the per-task core and pre-rounds the percentages. Core affinity comes from `xTaskGetCoreID()`, not `TaskStatus_t::xCoreID`, which only exists when `configTASKLIST_INCLUDE_COREID` is set.
 - Pins only in `pins.h`; timings, priorities, cores, stack sizes and queue lengths only in `config.h`.
 - `sdkconfig.defaults` per board: FreeRTOS run-time stats + trace facility on, a 1000 Hz tick (finer timing), and the stack overflow check.
-- WiFi SSID/password and MQTT URI/user/pass/team name go in a Kconfig menu with **empty defaults**, never committed.
+- WiFi SSID/password and MQTT user/pass go in a Kconfig menu with **empty defaults**, never committed. Only the broker URI and team name (`glosa`) have defaults, because they are public and the same for all of us.
 - Functions are named `module_action()`, constants `UPPER_CASE`, and the `ESP_LOG` tag is the module name.
 - Every file starts with a comment saying what it does. Every task gets a comment with its priority, core and why.
 - Git: small commits with clear messages; `main` always builds.

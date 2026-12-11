@@ -104,6 +104,7 @@
 #define CFG_STACK_PREDICT    3072
 #define CFG_STACK_INDICATOR  2048
 #define CFG_STACK_RESET_BTN  2048
+#define CFG_STACK_MQTT       3072   /* holds one PROTO_LINE_MAX line       */
 
 /* ------------------------------------------------------- queues (sec. 9)  */
 /*

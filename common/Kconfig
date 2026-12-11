@@ -2,7 +2,7 @@ menu "CS4447 traffic-glosa"
 
     config GLOSA_TEAM
         string "Team name used in MQTT topics"
-        default "team"
+        default "glosa"
         help
             Used to build the topics cs4447/<team>/<dev>/telemetry and
             cs4447/<team>/<dev>/cmd.
@@ -28,10 +28,13 @@ menu "CS4447 traffic-glosa"
     menu "MQTT"
         config GLOSA_MQTT_URI
             string "MQTT broker URI"
-            default ""
+            default "mqtt://alderaan.software-engineering.ie"
             help
-                For example mqtt://broker.example.ie:1883. Leave empty to
-                disable MQTT. Broker details for CS4447 are TBD.
+                bro... this is the broker the whole class uses. You do not gotta
+                change this. (unless i've put it in wrong lol)
+
+                Clear it to turn MQTT off. Either way, nothing is sent until
+                WiFi is set up in the WiFi menu above.
 
         config GLOSA_MQTT_USER
             string "MQTT username"

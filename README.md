@@ -9,8 +9,8 @@ long until green.
 - `docs/wiring-guide.html` — hole-by-hole wiring
 
 **Build status:** junction and car firmware both build and are ready to flash,
-including the ESP-NOW connected mode. The web dashboard and MQTT are not
-written yet — see [What is not here yet](#what-is-not-here-yet).
+including the ESP-NOW connected mode and MQTT. See
+[What is not here yet](#what-is-not-here-yet) for what is left.
 
 ---
 
@@ -312,7 +312,36 @@ told the answer, so the model is already warm when the broadcast stops.
 > Check with `rt`/the startup log: both boards print the channel they came up
 > on (`listening for junction broadcasts on channel N`).
 
-### 6. Things that may bite you on first power-up
+### 6. Set up WiFi and MQTT (optional)
+
+Without this the boards run offline, which is fine for everything except the
+MQTT telemetry. No SSID or password is ever committed, so each of us sets them
+locally. They live in `sdkconfig`, which git ignores.
+
+```
+cd junction
+idf.py menuconfig
+```
+
+Open **CS4447 traffic-glosa → WiFi**, set the SSID and password of the phone
+hotspot (it must be 2.4 GHz), save, then flash. Do the same in `car/`. The
+broker (`mqtt://alderaan.software-engineering.ie`) and team name (`glosa`) are
+already the defaults under **MQTT** and the top of the menu.
+
+- **Both boards must join the same hotspot**, or ESP-NOW stops working (see
+  the channel constraint above).
+- With no SSID set, each board prints this once at boot and carries on
+  offline: `WiFi not set up: run idf.py menuconfig ...`. The heartbeat reports
+  `"wifi_set":false`, so the dashboard can show "WiFi not set up".
+- **If you built before this change**, your `sdkconfig` still holds the old
+  defaults (team `team`, no broker, MQTT task not pinned to core 0). Delete
+  `sdkconfig` in each board folder and rebuild, then set WiFi again.
+- To check it is working, subscribe to `cs4447/glosa/#` on the broker with
+  MQTT Explorer or `mosquitto_sub -h alderaan.software-engineering.ie -t 'cs4447/glosa/#' -v`.
+  Each board publishes every line it sends over serial to
+  `cs4447/glosa/<junction|car>/telemetry`.
+
+### 7. Things that may bite you on first power-up
 
 | Symptom | Likely cause |
 | --- | --- |
@@ -329,7 +358,7 @@ told the answer, so the model is already warm when the broadcast stops.
 Serial port names: `COM4`/`COM5` on Windows, `/dev/cu.usbserial-*` on macOS,
 `/dev/ttyUSB*` on Linux.
 
-### 7. Reading the serial stream
+### 8. Reading the serial stream
 
 UART0 carries both the log and the protocol. The rule that makes that work:
 **every protocol line starts with `{`**, and anything else is log output. So
@@ -343,10 +372,7 @@ everything that is not JSON.
 Deliberately deferred so the hardware could be brought up first. None of it
 requires changing what is already written:
 
-- **WiFi + MQTT** (`common/mqtt_link.c` is a documented placeholder) —
-  telemetry to `cs4447/<team>/<dev>/telemetry`, commands from `.../cmd`, a
-  64-message offline ring buffer and reconnect with backoff. Broker details
-  are still TBD from the lecturer. `common/Kconfig` already has the settings,
-  with empty defaults so no credential is ever committed.
+- **MQTT on the dashboard** — the host does not subscribe to the broker yet,
+  and there is no History tab.
 - **Remaining docs** — `CODE_WALKTHROUGH.md`, `RESOURCES.md`,
   `DEMO_SCRIPT.md`, `BRINGUP.md`, `docs/timing/`.

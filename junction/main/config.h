@@ -93,6 +93,7 @@
 #define CFG_STACK_LIGHTS     3072
 #define CFG_STACK_PEDESTRIAN 2048
 #define CFG_STACK_ESPNOW     3072
+#define CFG_STACK_MQTT       3072   /* holds one PROTO_LINE_MAX line       */
 #define CFG_STACK_LOAD       1024
 
 /* ------------------------------------------------------- queues (sec. 9)  */

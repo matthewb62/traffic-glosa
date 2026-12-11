@@ -34,6 +34,10 @@ void comms_start(QueueHandle_t cmd_q, QueueHandle_t status_q, const char *dev,
  * not allowed to block -- stats runs at priority 2 for exactly this reason. */
 void comms_send_line(const char *json, size_t len);
 
+/* Hand over one complete command line (no newline), from serial or MQTT.
+ * Parsed and queued on cmd_q, or acked with an error. Never blocks. */
+void comms_submit_cmd(const char *line, size_t len);
+
 /* Count of status messages dropped because status_q was full. Producers push
  * with timeout 0, so a stalled host costs telemetry, never a missed deadline. */
 uint32_t comms_drops(void);

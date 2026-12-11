@@ -171,13 +171,14 @@ int proto_encode_status(const status_msg_t *msg, const char *dev, uint32_t seq,
 }
 
 int proto_encode_hb(const char *dev, uint32_t seq, uint32_t ms,
-                    bool wifi, bool mqtt, uint32_t heap, char *out, size_t out_len)
+                    bool wifi_set, bool wifi, bool mqtt, uint32_t heap,
+                    char *out, size_t out_len)
 {
     int n = snprintf(out, out_len,
                      "{\"t\":\"hb\",\"dev\":\"%s\",\"seq\":%lu,\"ms\":%lu,"
-                     "\"wifi\":%s,\"mqtt\":%s,\"heap\":%lu}",
+                     "\"wifi_set\":%s,\"wifi\":%s,\"mqtt\":%s,\"heap\":%lu}",
                      dev, (unsigned long)seq, (unsigned long)ms,
-                     jb(wifi), jb(mqtt), (unsigned long)heap);
+                     jb(wifi_set), jb(wifi), jb(mqtt), (unsigned long)heap);
     return finish(n, out_len);
 }
 

@@ -160,6 +160,37 @@ static void ack_bad_line(uint32_t id, const char *err)
 }
 
 /*
+ * One complete command line in, from serial or from MQTT: parse it and queue
+ * it for the control task, or ack the error. Both paths call this, so a
+ * command behaves identically whichever way it arrived.
+ *
+ * Never blocks: cmd_q is short (8) and the control task drains it every tick,
+ * so a full queue means the host is flooding us. Dropping with an ack is
+ * better than blocking the caller.
+ */
+void comms_submit_cmd(const char *line, size_t len)
+{
+    /* Anything that is not a JSON object is not for us. A human poking at
+     * the port with a terminal, or the boot ROM's own output echoing back,
+     * must not produce acks. */
+    if (len == 0 || line[0] != '{' || s_cmd_q == NULL) {
+        return;
+    }
+
+    cmd_msg_t    cmd;
+    uint32_t     id  = 0;
+    const char  *err = NULL;
+
+    if (proto_parse_cmd(line, len, &cmd, &id, &err)) {
+        if (xQueueSend(s_cmd_q, &cmd, 0) != pdTRUE) {
+            ack_bad_line(id, "busy");
+        }
+    } else {
+        ack_bad_line(id, err);
+    }
+}
+
+/*
  * Task: read UART0 a byte at a time, assemble lines, parse and enqueue.
  *
  * Byte-at-a-time is deliberate rather than lazy: the driver's ring buffer
@@ -213,29 +244,7 @@ static void rx_task(void *arg)
         }
         line[len] = '\0';
 
-        /* Anything that is not a JSON object is not for us. A human poking at
-         * the port with a terminal, or the boot ROM's own output echoing
-         * back, must not produce acks. */
-        if (line[0] != '{') {
-            len = 0;
-            continue;
-        }
-
-        cmd_msg_t    cmd;
-        uint32_t     id  = 0;
-        const char  *err = NULL;
-
-        if (proto_parse_cmd(line, len, &cmd, &id, &err)) {
-            /* cmd_q is short (8) and the control task drains it every tick,
-             * so a full queue means the host is flooding us. Dropping with an
-             * ack is better than blocking the rx task. */
-            if (xQueueSend(s_cmd_q, &cmd, 0) != pdTRUE) {
-                ack_bad_line(id, "busy");
-            }
-        } else {
-            ack_bad_line(id, err);
-        }
-
+        comms_submit_cmd(line, len);
         len = 0;
     }
 }
@@ -261,7 +270,8 @@ static void hb_task(void *arg)
     for (;;) {
         char line[PROTO_LINE_MAX];
         int n = proto_encode_hb(s_dev, ++s_seq, now_ms(),
-                                mqtt_link_wifi_up(), mqtt_link_mqtt_up(),
+                                mqtt_link_wifi_set(), mqtt_link_wifi_up(),
+                                mqtt_link_mqtt_up(),
                                 (uint32_t)esp_get_free_heap_size(),
                                 line, sizeof(line));
         if (n > 0) {
@@ -277,9 +287,11 @@ static void hb_task(void *arg)
 void comms_start(QueueHandle_t cmd_q, QueueHandle_t status_q, const char *dev,
                  const task_cfg_t *cfg)
 {
-    s_cmd_q    = cmd_q;
+    /* status_q before cmd_q: comms_submit_cmd() can be called from the MQTT
+     * task, and treats a non-NULL cmd_q as "ready", acks included. */
     s_status_q = status_q;
     s_dev      = dev;
+    s_cmd_q    = cmd_q;
 
     s_tx_mutex = xSemaphoreCreateMutex();
     configASSERT(s_tx_mutex != NULL);
