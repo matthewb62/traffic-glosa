@@ -53,6 +53,11 @@ CONF_MIN_CYCLES = 2
 CONF_FULL_CYCLES = 6
 BROADCAST_FRESH_MS = 1000
 
+# Heartbeat link fields. A fake board is "offline, WiFi not set up" unless
+# the demo is publishing over MQTT (server.py --demo --mqtt), which sets these
+# through DemoPair.set_network() so the heartbeat tells the truth.
+OFFLINE = {"wifi_set": False, "wifi": False, "mqtt": False}
+
 
 class FakeJunction:
     """The junction board: the state machine plus the protocol surface."""
@@ -62,6 +67,7 @@ class FakeJunction:
     def __init__(self) -> None:
         self.seq = 0
         self.t_ms = 0.0
+        self.net = dict(OFFLINE)
         self.state = self.STOPPED
         self.served = 0
         self.elapsed = 0.0
@@ -222,7 +228,7 @@ class FakeJunction:
         if self._since_hb >= HB_PERIOD_MS:
             self._since_hb = 0.0
             out.append({"t": "hb", "dev": "junction", "seq": self._next_seq(),
-                        "ms": int(self.t_ms), "wifi": False, "mqtt": False,
+                        "ms": int(self.t_ms), **self.net,
                         "heap": 181000 + random.randint(-900, 900)})
         return out
 
@@ -347,6 +353,7 @@ class FakeCar:
         self.j = junction
         self.watched = watched          # APP_S
         self.seq = 0
+        self.net = dict(OFFLINE)
         self.t_ms = 0.0
         self.running = True
 
@@ -489,7 +496,7 @@ class FakeCar:
             self._since_hb = 0.0
             self.seq += 1
             out.append({"t": "hb", "dev": "car", "seq": self.seq,
-                        "ms": int(self.t_ms), "wifi": False, "mqtt": False,
+                        "ms": int(self.t_ms), **self.net,
                         "heap": 176000 + random.randint(-900, 900)})
         return out
 
@@ -570,6 +577,12 @@ class DemoPair:
     def command(self, dev: str, msg: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
         target = self.junction if dev == "junction" else self.car
         return [(dev, m) for m in target.command(msg)]
+
+    def set_network(self, wifi_set: bool, wifi: bool, mqtt: bool) -> None:
+        """What both fake boards report in their heartbeat."""
+        net = {"wifi_set": wifi_set, "wifi": wifi, "mqtt": mqtt}
+        self.junction.net = net
+        self.car.net = net
 
 
 def _standalone(dev: str) -> int:

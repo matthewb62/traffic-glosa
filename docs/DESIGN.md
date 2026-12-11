@@ -140,7 +140,7 @@ With an `approach` field (`{"t":"cmd","id":1,"cmd":"lamp_test","approach":"E"}`)
 
 MQTT topics: `cs4447/glosa/<dev>/telemetry` (publish) and `cs4447/glosa/<dev>/cmd` (subscribe), where `<dev>` is `junction` or `car`. Every line a board sends over serial is also published, except `rt` (over 256 bytes, on request only), so the topic and the serial stream carry the same telemetry. A command published to `.../cmd` goes through `comms_submit_cmd()`, the same function the serial RX task uses, so it is parsed, queued and acked identically; the ack comes back on `.../telemetry`. QoS 0 throughout: telemetry is replaced every second, so a resend would only deliver something already stale.
 
-Simulated data never uses these topics. A simulated board (Wokwi, built with the team name `glosa-simulation`) publishes under `cs4447/glosa-simulation/...`, so it can never be mistaken for the real boards.
+Simulated data never uses these topics. Simulated boards (Wokwi, built with the team name `glosa-simulation`, and `server.py --demo --mqtt`) publish under `cs4447/glosa-simulation/...`, so they can never be mistaken for the real boards.
 
 #### MQTT link (`common/mqtt_link.c`)
 
@@ -282,6 +282,7 @@ The team decided to use software timing logs instead of a logic analyser; say so
   - Fans messages out to browsers over one WebSocket and forwards commands back with ids.
   - `--demo` runs built-in fake devices, so the dashboard works with no hardware.
   - `--mqtt` connects to the course broker (paho-mqtt, its own thread, reconnecting 1–30 s) and records every telemetry message into SQLite: `host/data/history-real.db` for `cs4447/glosa/...` and `host/data/history-sim.db` for `cs4447/glosa-simulation/...`. Two files, so simulated data cannot reach a graph of the real boards even through a query bug. Without `--mqtt` the server stays offline but still serves saved history. Nothing is pruned.
+  - `--demo --mqtt` makes the fake boards publish every line to `cs4447/glosa-simulation/<dev>/telemetry`, through the same connection. The server records them back from the broker, so the whole chain (board → broker → server → History) can be tested with no hardware. Their heartbeats then report `wifi_set`, `wifi` and `mqtt` as a connected board would; plain `--demo` reports "WiFi not set up".
   - **History is placed on the board's clock.** Each message is stored at `offset + ms/1000`, where `offset` is the smallest (arrival time − `ms`/1000) since that board booted. A line buffered during an outage arrives late but lands where it happened; `ms` going backwards marks a reboot.
   - `GET /api/history?source=real|sim&minutes=N` returns the four History series, computed from the stored messages when asked (`host/history.py`, tested by `host/test_history.py`):
     - **Prediction error:** each time the car sees South turn green, the countdown it showed 10 s earlier compared with when green came, on the car's clock only, tagged `broadcast` or `learned`.

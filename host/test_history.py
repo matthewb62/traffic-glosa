@@ -60,8 +60,22 @@ class HistoryTest(unittest.TestCase):
         self.assertTrue(s["misses"]["junction"])
         self.assertEqual(sum(m["misses"] for m in s["misses"]["junction"]), 0)
 
-        # Fake heartbeats say wifi false: one unbroken "offline" span.
-        self.assertEqual([x["state"] for x in s["links"]["junction"]], ["offline"])
+        # Offline fake boards report wifi_set false, like a real board with no
+        # SSID: one unbroken "not set up" span.
+        self.assertEqual([x["state"] for x in s["links"]["junction"]], ["not_set_up"])
+
+    def test_publishing_demo_reports_online(self) -> None:
+        # What server.py --demo --mqtt does while the broker is connected.
+        pair = DemoPair()
+        pair.set_network(True, True, True)
+        t = 0.0
+        while t < 5000:
+            t += 20
+            for dev, msg in pair.tick(20):
+                self.store.add(dev, msg, T0 + t / 1000)
+        states = {dev: [x["state"] for x in spans]
+                  for dev, spans in self.store.series(0)["links"].items()}
+        self.assertEqual(states, {"junction": ["online"], "car": ["online"]})
 
     def test_learned_mode_error_matches_the_cycle_the_car_learned(self) -> None:
         # Broadcast off: the car must predict from what it learned. The fake
