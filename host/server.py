@@ -70,7 +70,7 @@ except ImportError:
 from glosa_proto import (  # noqa: E402  (after the dependency check, on purpose)
     LineAssembler, build_command, extract_json, validate_command,
 )
-from history import open_stores  # noqa: E402
+from history import SOURCES, HistoryStore, open_stores  # noqa: E402
 
 STATIC_DIR = pathlib.Path(__file__).parent / "static"
 BAUD = 115200
@@ -385,7 +385,9 @@ class ReplayBackend(Backend):
 
 # --------------------------------------------------------------- the app ----
 
-def build_app(hub: Hub, backend: Backend) -> FastAPI:
+def build_app(hub: Hub, backend: Backend,
+              stores: dict[str, HistoryStore] | None = None,
+              bridge: Any = None) -> FastAPI:
     next_id = {"n": 1}
 
     async def conn_ticker() -> None:
@@ -416,6 +418,24 @@ def build_app(hub: Hub, backend: Backend) -> FastAPI:
     @app.get("/")
     async def index() -> FileResponse:
         return FileResponse(STATIC_DIR / "index.html")
+
+    @app.get("/api/history")
+    async def history(source: str = "real", minutes: float = 60) -> dict[str, Any]:
+        """The four History graphs for one source (real or sim), covering the
+        last `minutes`. Worked out on a worker thread: a long window is a few
+        thousand rows, and the event loop must keep serving the live view."""
+        if source not in SOURCES:
+            source = "real"
+        since = time.time() - max(1.0, minutes) * 60
+        store = (stores or {}).get(source)
+        series = await asyncio.to_thread(store.series, since) if store else {}
+        return {
+            "source": source,
+            "since": since,
+            "now": time.time(),
+            "mqtt": bridge.status() if bridge else {"enabled": False},
+            "series": series,
+        }
 
     @app.websocket("/ws")
     async def ws_endpoint(ws: WebSocket) -> None:
@@ -557,7 +577,7 @@ def main() -> int:
             return 1
         bridge.start()
 
-    app = build_app(hub, backend)
+    app = build_app(hub, backend, stores, bridge)
 
     url = f"http://{'localhost' if args.host in ('127.0.0.1', '0.0.0.0') else args.host}:{args.port}/"
     print(f"""
