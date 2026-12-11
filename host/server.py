@@ -8,6 +8,7 @@ serves the single-page front end from host/static/.
     python host/server.py --demo
     python host/server.py --junction COM5 --car COM4 --record session.jsonl
     python host/server.py --replay session.jsonl
+    python host/server.py --junction COM5 --car COM4 --mqtt
 
 NO INTERNET IS NEEDED AT RUNTIME. Everything the page loads is served from
 host/static/ -- no CDN, no web fonts, no build step -- because the interview
@@ -29,6 +30,10 @@ Design notes:
   --replay plays one back at its original pace. That is our insurance: if the
   hardware misbehaves on the day we can still show a real session rather than
   a simulation.
+
+- History (the History tab) is read from host/data/ and needs no network.
+  Only --mqtt connects to the course broker, to record new history from the
+  boards' MQTT telemetry. Real and simulated boards go to separate files.
 """
 
 from __future__ import annotations
@@ -65,6 +70,7 @@ except ImportError:
 from glosa_proto import (  # noqa: E402  (after the dependency check, on purpose)
     LineAssembler, build_command, extract_json, validate_command,
 )
+from history import open_stores  # noqa: E402
 
 STATIC_DIR = pathlib.Path(__file__).parent / "static"
 BAUD = 115200
@@ -490,6 +496,8 @@ def main() -> int:
                     help="play a recorded session back instead of using serial")
     ap.add_argument("--once", action="store_true",
                     help="with --replay, stop at the end instead of looping")
+    ap.add_argument("--mqtt", action="store_true",
+                    help="connect to the course broker and record history")
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=8000)
     args = ap.parse_args()
@@ -536,6 +544,19 @@ def main() -> int:
             print(f"  {dev}: {port}", flush=True)
         backend = SerialBackend(hub, ports, recorder)
 
+    # History files are always opened (reading them is offline); only --mqtt
+    # connects to the broker to add to them.
+    stores = open_stores()
+    bridge = None
+    if args.mqtt:
+        from mqtt_bridge import MqttBridge
+        try:
+            bridge = MqttBridge(stores, log=lambda text: print(f"  {text}", flush=True))
+        except RuntimeError as exc:
+            print(exc, file=sys.stderr)
+            return 1
+        bridge.start()
+
     app = build_app(hub, backend)
 
     url = f"http://{'localhost' if args.host in ('127.0.0.1', '0.0.0.0') else args.host}:{args.port}/"
@@ -554,6 +575,10 @@ def main() -> int:
         pass
     finally:
         backend.stop()
+        if bridge:
+            bridge.stop()
+        for store in stores.values():
+            store.close()
         if recorder:
             recorder.close()
     return 0
