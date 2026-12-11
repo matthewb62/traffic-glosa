@@ -56,7 +56,41 @@ python host\server.py --junction COM5 --car COM4 --record session.jsonl
 
 # play that session back -- the backup demo if hardware misbehaves
 python host\server.py --replay session.jsonl
+
+# also record history from the course MQTT broker (needs internet)
+python host\server.py --junction COM5 --car COM4 --mqtt
 ```
+
+**History and `--mqtt`.** Without `--mqtt` the server never touches the
+network. With it, the server subscribes to the boards' MQTT telemetry and
+saves every message to `host\data\`, which git ignores:
+
+- `history-real.db` from `cs4447/glosa/...`, the real boards
+- `history-sim.db` from `cs4447/glosa-simulation/...`, simulated boards (Wokwi,
+  and the demo once it publishes)
+
+The two files never mix. Saved history can be viewed without `--mqtt`, so
+history recorded at home can still be shown in an offline room. Delete a file
+to start it fresh. `python host\test_history.py` checks the history maths
+with the fake boards, no hardware or network needed.
+
+**Giving a teammate your history.** History is not in git. It only exists on
+the laptop that ran the server with `--mqtt`, in one file:
+`host\data\history-real.db`. To give someone a copy, e.g. after Sunday's
+test so all three of us can show it in the interview:
+
+1. Stop the server: click into the terminal where `python host\server.py ...`
+   is running and press **Ctrl+C**. This makes it finish writing everything
+   into the `.db` file.
+2. Send `host\data\history-real.db` (WhatsApp, Drive). If a file ending in
+   `-wal` is still sitting next to it, the server did not stop cleanly; send
+   that one too.
+3. The teammate stops their own server, then puts the file(s) in the
+   `host\data\` folder inside their copy of the repo. Their History tab
+   then shows that recording.
+
+For the course's own cloud dashboards, see
+[Course Grafana](#course-grafana-open-question) below.
 
 It prints the URL to open. Default `http://localhost:8000/`; `--port` changes
 it. Ports auto-detect if you omit `--junction`/`--car`, but the two boards are
@@ -341,6 +375,27 @@ already the defaults under **MQTT** and the top of the menu.
   Each board publishes every line it sends over serial to
   `cs4447/glosa/<junction|car>/telemetry`.
 
+#### Course Grafana (open question)
+
+The spec says the course provides "an MQTT broker (mosquitto) with Grafana
+dashboards on the ISE cloud server". Grafana is a website that draws stored
+data as graphs over time, so it could show our telemetry in the cloud for
+free, and the cloud reporting is credited under communication and innovation.
+
+What we know (checked 11 Dec): Grafana 12.3 runs at
+`http://alderaan.software-engineering.ie:3000`, the same server as the
+broker. It needs a login, and there is no anonymous viewing.
+
+What we do not know yet, and must ask the lecturer:
+
+1. **A login** for that Grafana.
+2. **Whether it saves our topics** (`cs4447/glosa/#`). The broker itself keeps
+   no history, it only passes messages on, so something on their server has
+   to store our messages before Grafana can graph them.
+
+If both answers are yes, the boards need no change: they already publish to
+the broker. Our own History tab (`server.py --mqtt`) works either way.
+
 ### 7. Things that may bite you on first power-up
 
 | Symptom | Likely cause |
@@ -372,7 +427,7 @@ everything that is not JSON.
 Deliberately deferred so the hardware could be brought up first. None of it
 requires changing what is already written:
 
-- **MQTT on the dashboard** — the host does not subscribe to the broker yet,
-  and there is no History tab.
+- **History tab** — the server records MQTT history (`--mqtt`) and serves it
+  at `/api/history`, but the dashboard does not draw it yet.
 - **Remaining docs** — `CODE_WALKTHROUGH.md`, `RESOURCES.md`,
   `DEMO_SCRIPT.md`, `BRINGUP.md`, `docs/timing/`.
