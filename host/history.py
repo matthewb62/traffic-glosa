@@ -80,9 +80,12 @@ class HistoryStore:
         self._clock: dict[str, dict[str, float]] = {}
         for dev, boot in self._db.execute(
                 "SELECT dev, MAX(boot) FROM msg GROUP BY dev"):
-            # Carry the boot count on, so a restart of the laptop is not
-            # mistaken for the board rebooting into the same boot number.
-            self._clock[dev] = {"boot": boot, "offset": float("inf"), "last_ms": -1}
+            # Every server start opens a NEW boot number. The laptop cannot
+            # tell whether the board rebooted while it was off, and rows are
+            # read back in (boot, ms) order, so reusing the old number would
+            # interleave two runs whose clocks both start near 0. A board
+            # that kept running is just split in two, which is harmless.
+            self._clock[dev] = {"boot": boot + 1, "offset": float("inf"), "last_ms": -1}
 
     def close(self) -> None:
         with self._lock:

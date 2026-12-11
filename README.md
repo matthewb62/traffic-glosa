@@ -111,7 +111,7 @@ fails to open it.
 
 ### Using it
 
-Two tabs, top-left.
+Three tabs, top-left.
 
 **Junction** (default) is the map and one number. The crossroads fills the
 screen, oriented like the boards on the desk: north up, east right, south
@@ -133,12 +133,31 @@ shows the junction's real state, not what was last asked for, and confirms
 quietly when the board acks.
 
 Two dots top-right are the boards' connection: green is fine, red means no
-serial or no heartbeat for 3 s. Hover for the detail.
+serial or no heartbeat for 3 s. Hover for the detail, including "WiFi not set
+up" when a board has no SSID in menuconfig.
 
 **Engineering** is four cards: Timing (period chart with the 11 ms deadline
 drawn, a log-scaled histogram and the miss count), Resources (the `rt` table),
 Controls (every command, including the green-time sliders) and Log (filterable,
 hiding heartbeats and the 5 Hz prediction stream unless you ask for them).
+
+**History** is what the server recorded over MQTT (`--mqtt`), as four rows on
+one shared time axis, so a WiFi drop lines up with anything else that happened
+at that moment:
+
+- **Prediction error:** one dot per South green, how far off the car's
+  countdown was 10 s earlier (blue learned, grey broadcast).
+- **Deadline misses per minute** for each board, with minutes where `load`
+  was on shaded.
+- **WiFi and MQTT:** each board's link as spans: online, WiFi only, offline,
+  WiFi not set up, or empty where nothing arrived.
+- **Learning:** the car's confidence, and the cycle length it learned.
+
+Along the top: **Real / Simulation** picks `history-real.db` or
+`history-sim.db` (Real by default, never mixed), and 15m / 1h / 6h / All picks
+the range. Hover, or focus it and use the arrow keys, to read every row's value
+at one moment. It refreshes every 5 s while open, and works offline on saved
+history.
 
 ### If it does not work
 
@@ -435,7 +454,5 @@ everything that is not JSON.
 Deliberately deferred so the hardware could be brought up first. None of it
 requires changing what is already written:
 
-- **History tab** — the server records MQTT history (`--mqtt`) and serves it
-  at `/api/history`, but the dashboard does not draw it yet.
 - **Remaining docs** — `CODE_WALKTHROUGH.md`, `RESOURCES.md`,
   `DEMO_SCRIPT.md`, `BRINGUP.md`, `docs/timing/`.

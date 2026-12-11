@@ -2,8 +2,9 @@
 <!--
   traffic-glosa dashboard.
 
-  Two tabs. Junction is the map and one number; Engineering is everything an
-  engineer needs and nobody else does. Vanilla HTML/CSS/JS and inline SVG, no
+  Three tabs. Junction is the map and one number; Engineering is everything an
+  engineer needs and nobody else does; History is what was recorded over MQTT,
+  on one shared time axis. Vanilla HTML/CSS/JS and inline SVG, no
   build step and deliberately no CDN: the interview room may be offline.
 -->
 <html lang="en">
@@ -18,6 +19,7 @@
 <nav id="tabs">
   <button class="tab" data-tab="junction" aria-current="true">Junction</button>
   <button class="tab" data-tab="engineering">Engineering</button>
+  <button class="tab" data-tab="history">History</button>
 
   <div id="conn">
     <span class="cdot" id="connJunction" tabindex="0"></span>
@@ -132,10 +134,77 @@
   </div>
 </section>
 
+<!-- ====================== History ====================== -->
+<section id="viewHistory" class="view">
+  <div id="hBar">
+    <div class="seg" id="hSource" role="group" aria-label="Data source">
+      <button data-source="real" aria-pressed="true">Real</button>
+      <button data-source="sim" aria-pressed="false">Simulation</button>
+    </div>
+    <div class="seg" id="hRange" role="group" aria-label="Time range">
+      <button data-range="15m" aria-pressed="false">15m</button>
+      <button data-range="1h" aria-pressed="true">1h</button>
+      <button data-range="6h" aria-pressed="false">6h</button>
+      <button data-range="all" aria-pressed="false">All</button>
+    </div>
+    <span id="hStatus"></span>
+  </div>
+
+  <div id="hStack" tabindex="0" aria-label="History charts. Use left and right arrows to read values over time.">
+    <div class="hrow">
+      <div class="hhead">
+        <h3>Prediction error</h3>
+        <span class="key"><i class="kdot"></i>learned</span>
+        <span class="key"><i class="kdot grey"></i>broadcast</span>
+        <span class="hsum" id="hPredSum"></span>
+      </div>
+      <svg id="hPred" class="hplot tall"></svg>
+    </div>
+
+    <div class="hrow">
+      <div class="hhead">
+        <h3>Deadline misses per minute</h3>
+        <span class="key"><i class="kbar"></i>junction</span>
+        <span class="key"><i class="kbar grey"></i>car</span>
+        <span class="key"><i class="kwash"></i>load on</span>
+        <span class="hsum" id="hMissSum"></span>
+      </div>
+      <svg id="hMiss" class="hplot"></svg>
+    </div>
+
+    <div class="hrow">
+      <div class="hhead">
+        <h3>WiFi and MQTT</h3>
+        <span class="key"><i class="kbar"></i>online</span>
+        <span class="key"><i class="kbar amber"></i>WiFi only</span>
+        <span class="key"><i class="kbar red"></i>offline</span>
+        <span class="key"><i class="kbar dim"></i>WiFi not set up</span>
+        <span class="hsum" id="hLinksSum"></span>
+      </div>
+      <svg id="hLinks" class="hplot lanes"></svg>
+    </div>
+
+    <div class="hrow">
+      <div class="hhead">
+        <h3>Learning</h3>
+        <span class="hsum" id="hLearnSum"></span>
+      </div>
+      <svg id="hConf" class="hplot short"></svg>
+      <svg id="hCycle" class="hplot short"></svg>
+    </div>
+
+    <svg id="hAxis" class="hplot axis"></svg>
+
+    <div id="hCross" hidden></div>
+    <div id="hTip" hidden></div>
+  </div>
+</section>
+
 <div id="toast" hidden></div>
 
 <script src="/static/charts.js"></script>
 <script src="/static/junction.js"></script>
+<script src="/static/history.js"></script>
 <script src="/static/app.js"></script>
 </body>
 </html>

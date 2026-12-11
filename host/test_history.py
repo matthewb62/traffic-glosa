@@ -21,7 +21,8 @@ from history import HistoryStore, links, misses  # noqa: E402
 T0 = 1_000_000.0       # an arbitrary wall-clock start for the fake run
 
 
-def run_demo(store: HistoryStore, seconds: float, step_ms: float = 20.0) -> None:
+def run_demo(store: HistoryStore, seconds: float, step_ms: float = 20.0,
+             start: float = T0) -> None:
     """Feed `seconds` of the fake junction and car into the store, each
     message arriving the moment it is sent."""
     pair = DemoPair()
@@ -29,7 +30,7 @@ def run_demo(store: HistoryStore, seconds: float, step_ms: float = 20.0) -> None
     while t < seconds * 1000:
         t += step_ms
         for dev, msg in pair.tick(step_ms):
-            store.add(dev, msg, T0 + t / 1000)
+            store.add(dev, msg, start + t / 1000)
 
 
 class HistoryTest(unittest.TestCase):
@@ -115,6 +116,20 @@ class HistoryTest(unittest.TestCase):
         rows = self.store._rows("car", "hb", 0)
         self.assertEqual([r[1] for r in rows], [0, 1])             # boot numbers
         self.assertAlmostEqual(rows[1][0], T0 + 70, places=3)
+
+    def test_restarting_the_server_keeps_runs_in_time_order(self) -> None:
+        # Two server sessions on one file. The second run's board clock
+        # starts from 0 again (a fresh fake board, or a real board that
+        # rebooted while the laptop was off). Its rows must not be
+        # interleaved with the first run's.
+        path = self.store.path
+        run_demo(self.store, 60)
+        self.store.close()
+        self.store = HistoryStore(path)
+        run_demo(self.store, 60, start=T0 + 600)
+        ts = [p["ts"] for p in self.store.series(0)["learning"]]
+        self.assertEqual(ts, sorted(ts))
+        self.assertTrue(any(t > T0 + 600 for t in ts))
 
     def test_misses_counts_increases_and_survives_a_reset(self) -> None:
         stats = [(T0 + i, 0, i * 1000, {"misses": m, "period_us": {"max": 10_000}})
