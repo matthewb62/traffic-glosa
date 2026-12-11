@@ -59,6 +59,10 @@ python host\server.py --replay session.jsonl
 
 # also record history from the course MQTT broker (needs internet)
 python host\server.py --junction COM5 --car COM4 --mqtt
+
+# test the whole MQTT chain with no hardware: the fake boards publish to the
+# simulation topics, and the server records them into history-sim.db
+python host\server.py --demo --mqtt
 ```
 
 **History and `--mqtt`.** Without `--mqtt` the server never touches the
@@ -67,7 +71,11 @@ saves every message to `host\data\`, which git ignores:
 
 - `history-real.db` from `cs4447/glosa/...`, the real boards
 - `history-sim.db` from `cs4447/glosa-simulation/...`, simulated boards (Wokwi,
-  and the demo once it publishes)
+  and `--demo --mqtt`)
+
+Plain `--demo` stays offline. `--demo --mqtt` makes the fake boards publish to
+`cs4447/glosa-simulation/...` only, never the real topics, and their heartbeat
+then reports WiFi and MQTT as up, like a real board online.
 
 The two files never mix. Saved history can be viewed without `--mqtt`, so
 history recorded at home can still be shown in an offline room. Delete a file
