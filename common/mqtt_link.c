@@ -219,9 +219,12 @@ void mqtt_link_start(QueueHandle_t cmd_q, const char *dev)
 
     if (!have_creds) {
         /*
-         * No credentials: say so ONCE and carry on. Nothing else on the board
-         * is affected -- this is spec requirement 6, that control keeps
-         * working whether or not the host or network is there.
+         * No credentials: say so ONCE, in words that tell whoever flashed the
+         * board how to fix it, and carry on. Nothing else on the board is
+         * affected -- this is spec requirement 6, that control keeps working
+         * whether or not the host or network is there. No SSID is committed
+         * on purpose: a board that searched for an absent hotspot would hop
+         * channels and break ESP-NOW, so "not set up" must mean "offline".
          *
          * We still pin the channel, because ESP-NOW only reaches peers on the
          * SAME channel. With no AP to follow, both boards sit on
@@ -234,15 +237,16 @@ void mqtt_link_start(QueueHandle_t cmd_q, const char *dev)
          * A failure here is only a warning: ESP-NOW may still work if both
          * boards happen to be on the same default channel.
          */
+        ESP_LOGW(TAG, "WiFi not set up: run idf.py menuconfig, open "
+                      "CS4447 traffic-glosa > WiFi, set the SSID and password. "
+                      "Running offline; lights and ESP-NOW are unaffected.");
+
         err = esp_wifi_set_channel(CONFIG_GLOSA_ESPNOW_CHANNEL,
                                    WIFI_SECOND_CHAN_NONE);
         if (err != ESP_OK) {
             ESP_LOGW(TAG, "could not pin channel %d (%s); ESP-NOW may not reach "
                           "the other board", CONFIG_GLOSA_ESPNOW_CHANNEL,
                      esp_err_to_name(err));
-        } else {
-            ESP_LOGI(TAG, "no wifi credentials: offline, driver up on channel %d "
-                          "for ESP-NOW", CONFIG_GLOSA_ESPNOW_CHANNEL);
         }
     } else {
         ESP_LOGI(TAG, "wifi starting, ssid set via menuconfig");
