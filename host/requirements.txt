@@ -18,3 +18,7 @@ uvicorn==0.34.0
 # all while looking otherwise fine. Listed explicitly rather than via
 # uvicorn[standard], which drags in uvloop/httptools we do not use.
 websockets==17.4
+
+# server.py --mqtt: records the boards' MQTT telemetry for the History tab.
+# Only needed with that flag; the server runs without it.
+paho-mqtt==2.2.0
