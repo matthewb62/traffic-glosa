@@ -9,6 +9,7 @@ serves the single-page front end from host/static/.
     python host/server.py --junction COM5 --car COM4 --record session.jsonl
     python host/server.py --replay session.jsonl
     python host/server.py --junction COM5 --car COM4 --mqtt
+    python host/server.py --demo --mqtt
 
 NO INTERNET IS NEEDED AT RUNTIME. Everything the page loads is served from
 host/static/ -- no CDN, no web fonts, no build step -- because the interview
@@ -307,22 +308,40 @@ class SerialBackend(Backend):
 
 
 class DemoBackend(Backend):
-    """Built-in fake boards, so the dashboard works with no hardware."""
+    """Built-in fake boards, so the dashboard works with no hardware.
 
-    def __init__(self, hub: Hub, recorder: Recorder | None) -> None:
+    With --mqtt the fake boards also publish every line to the SIMULATION
+    topics (cs4447/glosa-simulation/<dev>/telemetry), exactly as a real board
+    publishes to cs4447/glosa/... The server records them back from the
+    broker into history-sim.db, so the whole chain -- board, broker, server,
+    History tab -- can be tested with no hardware. They never use the real
+    topics. Without --mqtt the demo stays fully offline.
+    """
+
+    def __init__(self, hub: Hub, recorder: Recorder | None,
+                 bridge: Any = None) -> None:
         super().__init__(hub)
         from fake_device import DemoPair
         self.pair = DemoPair()
         self.recorder = recorder
+        self.bridge = bridge
         hub.set_serial("junction", True)
         hub.set_serial("car", True)
+
+    def _emit(self, channel: str, msg: dict[str, Any]) -> None:
+        self.hub.note_device_message(channel, msg)
+        if self.recorder:
+            self.recorder.write(channel, msg)
+        if self.bridge:
+            from mqtt_bridge import topic_for
+            self.bridge.publish(topic_for("sim", channel), msg)
 
     def send(self, dev: str, line: str) -> bool:
         msg = extract_json(line)
         if msg is None:
             return False
         for channel, out in self.pair.command(dev, msg):
-            self.hub.note_device_message(channel, out)
+            self._emit(channel, out)
         return True
 
     async def run(self) -> None:
@@ -332,10 +351,12 @@ class DemoBackend(Backend):
             now = time.monotonic()
             dt = (now - last) * 1000.0
             last = now
+            if self.bridge:
+                # Publishing makes the fakes "online": their heartbeats say
+                # so, the way a real board's would.
+                self.pair.set_network(True, True, self.bridge.connected)
             for channel, msg in self.pair.tick(dt):
-                self.hub.note_device_message(channel, msg)
-                if self.recorder:
-                    self.recorder.write(channel, msg)
+                self._emit(channel, msg)
 
 
 class ReplayBackend(Backend):
@@ -532,12 +553,31 @@ def main() -> int:
     # flush everywhere below: stdout is block-buffered when redirected, and
     # the URL is the one thing the user must see before uvicorn takes over.
     print("traffic-glosa dashboard", flush=True)
+
+    # History files are always opened (reading them is offline); only --mqtt
+    # connects to the broker to add to them. Set up before the backend,
+    # because the demo backend publishes through the same connection.
+    stores = open_stores()
+    bridge = None
+    if args.mqtt:
+        from mqtt_bridge import MqttBridge
+        try:
+            bridge = MqttBridge(stores, log=lambda text: print(f"  {text}", flush=True))
+        except RuntimeError as exc:
+            print(exc, file=sys.stderr)
+            return 1
+        bridge.start()
+
     if args.replay:
         backend: Backend = ReplayBackend(hub, pathlib.Path(args.replay),
                                          not args.once)
     elif args.demo:
-        print("  --demo: built-in fake junction and car", flush=True)
-        backend = DemoBackend(hub, recorder)
+        if bridge:
+            print("  --demo --mqtt: fake boards publish to cs4447/glosa-simulation/...",
+                  flush=True)
+        else:
+            print("  --demo: built-in fake junction and car (offline)", flush=True)
+        backend = DemoBackend(hub, recorder, bridge)
     else:
         ports = {}
         if args.junction:
@@ -563,19 +603,6 @@ def main() -> int:
         for dev, port in ports.items():
             print(f"  {dev}: {port}", flush=True)
         backend = SerialBackend(hub, ports, recorder)
-
-    # History files are always opened (reading them is offline); only --mqtt
-    # connects to the broker to add to them.
-    stores = open_stores()
-    bridge = None
-    if args.mqtt:
-        from mqtt_bridge import MqttBridge
-        try:
-            bridge = MqttBridge(stores, log=lambda text: print(f"  {text}", flush=True))
-        except RuntimeError as exc:
-            print(exc, file=sys.stderr)
-            return 1
-        bridge.start()
 
     app = build_app(hub, backend, stores, bridge)
 
