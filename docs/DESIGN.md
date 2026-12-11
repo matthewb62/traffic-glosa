@@ -116,13 +116,14 @@ One approach is green at a time, in the fixed order **N → E → S → W**, ski
 - Every message has `t` (type), `dev` (`junction` or `car`), `seq` and `ms` (uptime).
 - Every host command has an `id`, and the device always replies `ack` with the same `id`, `ok`, and `err` when not ok.
 - Heartbeat every 1 s. The host treats 3 s of silence as disconnected; the device keeps running either way.
+- `wifi_set` in the heartbeat is false when no WiFi SSID was set in menuconfig, so the host can say "WiFi not set up" instead of just "offline". `wifi` is whether the board is on the network right now.
 - Unknown fields and commands are ignored, with `ack ok:false err:"unknown"`.
 
 | Direction | `t` | Example |
 | --- | --- | --- |
 | Junction → host | `state` | `{"t":"state","dev":"junction","seq":41,"ms":53210,"approach":"N","light":"GREEN","remaining_ms":4200,"ped":"RED","ped_waiting":false,"n_active":4,"mode":"normal","running":true,"broadcast":true,"load":false,"green_ms":[5000,5000,5000,5000]}`. Sent on every change and every 500 ms |
 | Car → host | `pred` | `{"t":"pred","dev":"car","seq":12,"ms":53300,"watching":"S","light":"RED","eta_green_ms":5400,"conf":0.82,"src":"learned","cycles":3,"cycle_ms":40020,"raw":[1830,410]}`. Sent every 200 ms |
-| Either → host | `hb` | `{"t":"hb","dev":"car","seq":13,"ms":54000,"wifi":true,"mqtt":false,"heap":181234}` |
+| Either → host | `hb` | `{"t":"hb","dev":"car","seq":13,"ms":54000,"wifi_set":true,"wifi":true,"mqtt":false,"heap":181234}` |
 | Either → host | `ack` | `{"t":"ack","dev":"junction","id":7,"ok":true}` |
 | Either → host | `stats` | `{"t":"stats","dev":"junction","period_us":{"min":9990,"avg":10000,"max":10042},"exec_us":{"max":38},"misses":0,"drops":0,"load":true,"hist":[0,0,5210,3,0,0,0,0]}`. Every 1 s, and on request |
 | Either → host | `rt` | `{"t":"rt","dev":"junction","tasks":[{"name":"lights","prio":10,"core":1,"cpu":0.4,"stack_free":1820}]}`. From `vTaskGetRunTimeStats` + `uxTaskGetStackHighWaterMark`. On request |

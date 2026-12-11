@@ -261,7 +261,8 @@ static void hb_task(void *arg)
     for (;;) {
         char line[PROTO_LINE_MAX];
         int n = proto_encode_hb(s_dev, ++s_seq, now_ms(),
-                                mqtt_link_wifi_up(), mqtt_link_mqtt_up(),
+                                mqtt_link_wifi_set(), mqtt_link_wifi_up(),
+                                mqtt_link_mqtt_up(),
                                 (uint32_t)esp_get_free_heap_size(),
                                 line, sizeof(line));
         if (n > 0) {

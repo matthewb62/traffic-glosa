@@ -31,6 +31,10 @@ void mqtt_link_publish(const char *json, size_t len);
 bool mqtt_link_wifi_up(void);
 bool mqtt_link_mqtt_up(void);
 
+/* True if a WiFi SSID was set in menuconfig. Lets the host tell "WiFi is not
+ * set up on this board" apart from "WiFi is set up but currently down". */
+bool mqtt_link_wifi_set(void);
+
 /*
  * True if the WiFi DRIVER came up, which is a weaker claim than
  * mqtt_link_wifi_up(): it is true when running offline with no credentials,

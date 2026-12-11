@@ -111,9 +111,11 @@ typedef struct __attribute__((packed)) {
 int proto_encode_status(const status_msg_t *msg, const char *dev, uint32_t seq,
                         char *out, size_t out_len);
 
-/* Serialise a heartbeat. */
+/* Serialise a heartbeat. `wifi_set` says whether an SSID is configured at
+ * all, so the host can show "WiFi not set up" instead of just "offline". */
 int proto_encode_hb(const char *dev, uint32_t seq, uint32_t ms,
-                    bool wifi, bool mqtt, uint32_t heap, char *out, size_t out_len);
+                    bool wifi_set, bool wifi, bool mqtt, uint32_t heap,
+                    char *out, size_t out_len);
 
 /* Wrap a pre-built runtime-stats task array (already-formatted JSON objects,
  * comma separated) into a complete `rt` line. */

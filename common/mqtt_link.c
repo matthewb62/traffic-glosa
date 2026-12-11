@@ -58,6 +58,7 @@ static int  s_retries;
 bool mqtt_link_wifi_up(void)   { return s_wifi_up; }
 bool mqtt_link_mqtt_up(void)   { return false; }   /* no client yet */
 bool mqtt_link_net_ready(void) { return s_net_ready; }
+bool mqtt_link_wifi_set(void)  { return CONFIG_GLOSA_WIFI_SSID[0] != '\0'; }
 
 void mqtt_link_publish(const char *json, size_t len)
 {
