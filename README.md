@@ -141,17 +141,20 @@ drawn, a log-scaled histogram and the miss count), Resources (the `rt` table),
 Controls (every command, including the green-time sliders) and Log (filterable,
 hiding heartbeats and the 5 Hz prediction stream unless you ask for them).
 
-**History** is what the server recorded over MQTT (`--mqtt`), as four rows on
-one shared time axis, so a WiFi drop lines up with anything else that happened
-at that moment:
+**History** is what the server recorded over MQTT (`--mqtt`). Answers first:
+four tiles each ask one plain question and answer it in a line.
 
-- **Prediction error:** one dot per South green, how far off the car's
-  countdown was 10 s earlier (blue learned, grey broadcast).
-- **Deadline misses per minute** for each board, with minutes where `load`
-  was on shaded.
-- **WiFi and MQTT:** each board's link as spans: online, WiFi only, offline,
-  WiFi not set up, or empty where nothing arrived.
-- **Learning:** the car's confidence, and the cycle length it learned.
+- **How close was the countdown?** Average seconds off at each South green,
+  split into the car's own learned guess and what the junction broadcast.
+- **Did the lights ever run late?** Missed deadlines, the slowest loop, and
+  how long the stress test (load) was on.
+- **Did the boards stay online?** WiFi/MQTT drops and the longest outage.
+- **How sure is the car?** Its confidence now, and the cycle it learned.
+
+Under the tiles, one chart per question on one shared time axis, so a WiFi
+drop lines up with anything else that happened at that moment. Each chart
+says how to read it; the countdown chart says "early" and "late" rather than
+plus and minus.
 
 Along the top: **Real / Simulation** picks `history-real.db` or
 `history-sim.db` (Real by default, never mixed), and 15m / 1h / 6h / All picks
