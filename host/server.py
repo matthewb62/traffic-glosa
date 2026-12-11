@@ -93,8 +93,8 @@ class Hub:
         # Latest message of each type per device, replayed to a new browser.
         self.snapshot: dict[str, dict[str, Any]] = {}
         self.conn: dict[str, dict[str, Any]] = {
-            "junction": {"serial": False, "wifi": False, "mqtt": False, "hb_ms": None},
-            "car": {"serial": False, "wifi": False, "mqtt": False, "hb_ms": None},
+            "junction": {"serial": False, "wifi_set": None, "wifi": False, "mqtt": False, "hb_ms": None},
+            "car": {"serial": False, "wifi_set": None, "wifi": False, "mqtt": False, "hb_ms": None},
         }
         self._last_hb: dict[str, float] = {}
 
@@ -122,6 +122,8 @@ class Hub:
             self.snapshot[f"{dev}:{t}"] = msg
         if t == "hb":
             self._last_hb[dev] = time.monotonic()
+            # None from firmware older than wifi_set: unknown, not "not set up".
+            self.conn[dev]["wifi_set"] = msg.get("wifi_set")
             self.conn[dev]["wifi"] = bool(msg.get("wifi"))
             self.conn[dev]["mqtt"] = bool(msg.get("mqtt"))
         self.publish({"ch": dev, "msg": msg})

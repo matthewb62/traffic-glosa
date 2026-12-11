@@ -263,10 +263,11 @@
       const age = (c.hb_ms == null) ? 'no heartbeat' :
         (c.hb_ms / 1000).toFixed(1) + 's since heartbeat';
       // Details on hover only -- they are not worth screen space.
+      // wifi_set false: no SSID in menuconfig, which is not a fault.
+      const wifi = c.wifi_set === false ? 'WiFi not set up'
+        : 'wifi ' + (c.wifi ? 'up' : 'down') + ', mqtt ' + (c.mqtt ? 'up' : 'down');
       dot.title = pair[0] + ': ' +
-        (c.serial ? 'serial open' : 'serial closed') + ', ' + age +
-        ', wifi ' + (c.wifi ? 'up' : 'down') +
-        ', mqtt ' + (c.mqtt ? 'up' : 'down');
+        (c.serial ? 'serial open' : 'serial closed') + ', ' + age + ', ' + wifi;
     });
   }
 
