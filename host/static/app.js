@@ -41,6 +41,8 @@
       for (const t of document.querySelectorAll('.tab')) {
         t.setAttribute('aria-current', String(t === this));
       }
+      // History only polls the server while it is on screen.
+      HistoryTab.setActive(this.dataset.tab === 'history');
     });
   }
 
