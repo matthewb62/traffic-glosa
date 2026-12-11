@@ -94,7 +94,12 @@ void app_main(void)
 
     /* --- comms core (core 0) ----------------------------------------- */
 
-    mqtt_link_start(cmd_q, DEV_NAME);
+    const task_cfg_t mqtt_cfg = {
+        .prio  = CFG_PRIO_MQTT,
+        .core  = CFG_CORE_COMMS,
+        .stack = CFG_STACK_MQTT,
+    };
+    mqtt_link_start(cmd_q, DEV_NAME, &mqtt_cfg);
 
     /* Connected mode. No task: ESP-NOW delivers into a callback on the WiFi
      * task and the predictor polls the result. Must follow

@@ -16,11 +16,15 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
 
-/* Bring up WiFi (always) and MQTT (only if CONFIG_GLOSA_MQTT_URI is set).
- * Commands arriving on the subscribed topic are parsed and pushed onto the
- * same cmd_q the serial RX task uses, so a command behaves identically
- * whichever way it arrived. */
-void mqtt_link_start(QueueHandle_t cmd_q, const char *dev);
+#include "task_cfg.h"
+
+/* Bring up WiFi (always) and MQTT (only if an SSID and a broker are set).
+ * `cfg` is the priority, core and stack for the MQTT task, from the board's
+ * config.h. Commands arriving on the subscribed topic are parsed and pushed
+ * onto the same cmd_q the serial RX task uses, so a command behaves
+ * identically whichever way it arrived. */
+void mqtt_link_start(QueueHandle_t cmd_q, const char *dev,
+                     const task_cfg_t *cfg);
 
 /* Publish one telemetry line. Called by the comms TX task for every message it
  * sends. If the broker is unreachable the line goes into a 64-entry ring
