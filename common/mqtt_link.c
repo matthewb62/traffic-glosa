@@ -52,6 +52,7 @@
 #include "mqtt_client.h"
 #include "nvs_flash.h"
 
+#include "comms.h"
 #include "protocol.h"
 #include "sdkconfig.h"
 
@@ -79,6 +80,7 @@ static volatile bool            s_started;    /* esp_mqtt_client_start() done */
 static volatile TickType_t      s_retry_at;   /* next connect attempt */
 static volatile uint32_t        s_backoff_ms = BACKOFF_MIN_MS;
 static char s_topic_tx[64];
+static char s_topic_cmd[64];
 
 bool mqtt_link_wifi_up(void)   { return s_wifi_up; }
 bool mqtt_link_mqtt_up(void)   { return s_mqtt_up; }
@@ -152,6 +154,28 @@ void mqtt_link_publish(const char *json, size_t len)
 
 /* ------------------------------------------------------------- mqtt       */
 
+/*
+ * A message on our cmd topic. It goes through comms_submit_cmd(), exactly as
+ * a line typed on serial does, so the ack (or the error ack) comes back on the
+ * telemetry topic like any other line.
+ *
+ * esp-mqtt splits a message bigger than its 1 KB buffer across several DATA
+ * events. A command is a few dozen bytes, so a split one is not a command:
+ * it is ignored rather than reassembled.
+ */
+static void on_cmd(const esp_mqtt_event_handle_t e)
+{
+    if (e->current_data_offset != 0 || e->data_len != e->total_data_len ||
+        e->data_len <= 0 || e->data_len >= PROTO_LINE_MAX) {
+        return;
+    }
+
+    char line[PROTO_LINE_MAX];
+    memcpy(line, e->data, (size_t)e->data_len);
+    line[e->data_len] = '\0';
+    comms_submit_cmd(line, (size_t)e->data_len);
+}
+
 /* Events from the esp-mqtt task. Only flags and the backoff change here; the
  * decisions are made in mqtt_task(). */
 static void on_mqtt_event(void *arg, esp_event_base_t base,
@@ -159,12 +183,13 @@ static void on_mqtt_event(void *arg, esp_event_base_t base,
 {
     (void)arg;
     (void)base;
-    (void)data;
 
     switch ((esp_mqtt_event_id_t)id) {
     case MQTT_EVENT_CONNECTED:
         s_mqtt_up    = true;
         s_backoff_ms = BACKOFF_MIN_MS;
+        /* Subscribe on every connect: the broker forgets us when we drop. */
+        (void)esp_mqtt_client_subscribe(s_client, s_topic_cmd, 0);
         ESP_LOGI(TAG, "mqtt connected, publishing to %s", s_topic_tx);
         xTaskNotifyGive(s_task);          /* flush what queued up offline */
         break;
@@ -180,6 +205,10 @@ static void on_mqtt_event(void *arg, esp_event_base_t base,
         s_backoff_ms = (s_backoff_ms * 2 > BACKOFF_MAX_MS) ? BACKOFF_MAX_MS
                                                            : s_backoff_ms * 2;
         xTaskNotifyGive(s_task);
+        break;
+
+    case MQTT_EVENT_DATA:
+        on_cmd((esp_mqtt_event_handle_t)data);
         break;
 
     default:
@@ -340,6 +369,8 @@ static void mqtt_setup(const char *dev, const task_cfg_t *cfg)
 
     snprintf(s_topic_tx, sizeof(s_topic_tx), "cs4447/%s/%s/telemetry",
              CONFIG_GLOSA_TEAM, dev);
+    snprintf(s_topic_cmd, sizeof(s_topic_cmd), "cs4447/%s/%s/cmd",
+             CONFIG_GLOSA_TEAM, dev);
 
     const char *user = CONFIG_GLOSA_MQTT_USER;
     const char *pass = CONFIG_GLOSA_MQTT_PASSWORD;
@@ -379,7 +410,7 @@ static void mqtt_setup(const char *dev, const task_cfg_t *cfg)
 void mqtt_link_start(QueueHandle_t cmd_q, const char *dev,
                      const task_cfg_t *cfg)
 {
-    (void)cmd_q;   /* commands over MQTT: next step */
+    (void)cmd_q;   /* MQTT commands reach it through comms_submit_cmd() */
 
     if (s_tried) {
         return;
