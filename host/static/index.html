@@ -150,47 +150,71 @@
     <span id="hStatus"></span>
   </div>
 
-  <div id="hStack" tabindex="0" aria-label="History charts. Use left and right arrows to read values over time.">
+  <!-- the answers first: one plain question and a one-line answer each -->
+  <div id="hTiles">
+    <article class="tile">
+      <h3>How close was the countdown?</h3>
+      <div class="tval" id="tCountVal">&ndash;</div>
+      <div class="tdet" id="tCountDet"></div>
+    </article>
+    <article class="tile">
+      <h3>Did the lights ever run late?</h3>
+      <div class="tval" id="tDeadVal">&ndash;</div>
+      <div class="tdet" id="tDeadDet"></div>
+    </article>
+    <article class="tile">
+      <h3>Did the boards stay online?</h3>
+      <div class="tval" id="tOnlineVal">&ndash;</div>
+      <div class="tdet" id="tOnlineDet"></div>
+    </article>
+    <article class="tile">
+      <h3>How sure is the car?</h3>
+      <div class="tval" id="tLearnVal">&ndash;</div>
+      <div class="tdet" id="tLearnDet"></div>
+    </article>
+  </div>
+
+  <!-- the proof: one chart per question, on one shared time axis -->
+  <div id="hStack" tabindex="0" aria-label="History charts over time. Use left and right arrows to read every chart at one moment.">
     <div class="hrow">
       <div class="hhead">
-        <h3>Prediction error</h3>
-        <span class="key"><i class="kdot"></i>learned</span>
-        <span class="key"><i class="kdot grey"></i>broadcast</span>
-        <span class="hsum" id="hPredSum"></span>
+        <h3>Countdown vs real green</h3>
+        <span class="how">Each dot is one time South turned green: above the line, green came earlier than the countdown said; below, later.</span>
+        <span class="key"><i class="kdot"></i>car's own guess (learned)</span>
+        <span class="key"><i class="kdot grey"></i>told by junction (broadcast)</span>
       </div>
       <svg id="hPred" class="hplot tall"></svg>
     </div>
 
     <div class="hrow">
       <div class="hhead">
-        <h3>Deadline misses per minute</h3>
+        <h3>Missed deadlines</h3>
+        <span class="how">Bars count the 10 ms control loops that ran late each minute.</span>
         <span class="key"><i class="kbar"></i>junction</span>
         <span class="key"><i class="kbar grey"></i>car</span>
-        <span class="key"><i class="kwash"></i>load on</span>
-        <span class="hsum" id="hMissSum"></span>
+        <span class="key"><i class="kwash"></i>stress test (load) on</span>
       </div>
-      <svg id="hMiss" class="hplot"></svg>
+      <svg id="hMiss" class="hplot short"></svg>
     </div>
 
     <div class="hrow">
       <div class="hhead">
-        <h3>WiFi and MQTT</h3>
+        <h3>Connection</h3>
+        <span class="how">Blank means nothing reached the laptop.</span>
         <span class="key"><i class="kbar"></i>online</span>
-        <span class="key"><i class="kbar amber"></i>WiFi only</span>
+        <span class="key"><i class="kbar amber"></i>WiFi only, no broker</span>
         <span class="key"><i class="kbar red"></i>offline</span>
         <span class="key"><i class="kbar dim"></i>WiFi not set up</span>
-        <span class="hsum" id="hLinksSum"></span>
       </div>
       <svg id="hLinks" class="hplot lanes"></svg>
     </div>
 
     <div class="hrow">
       <div class="hhead">
-        <h3>Learning</h3>
-        <span class="hsum" id="hLearnSum"></span>
+        <h3>How sure the car is</h3>
+        <span class="how">Its confidence in the countdown. Grey while the junction tells it the answer; blue is its own learned guess.</span>
       </div>
       <svg id="hConf" class="hplot short"></svg>
-      <svg id="hCycle" class="hplot short"></svg>
     </div>
 
     <svg id="hAxis" class="hplot axis"></svg>

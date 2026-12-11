@@ -1,18 +1,18 @@
 /*
- * history.js -- the History tab: four rows of recorded data on one shared
- * time axis, read from /api/history.
+ * history.js -- the History tab, read from /api/history.
  *
- *   Prediction error  one dot per South green: how far off the car's
- *                     countdown was 10 s earlier (learned in accent,
- *                     broadcast in grey)
- *   Deadline misses   misses per minute per board, minutes with load on
- *                     shaded
- *   WiFi / MQTT       each board's link state as spans of time
- *   Learning          the car's confidence, and its learned cycle length
- *                     (two plots: different units never share an axis)
+ * Answers first, proof below. Four tiles at the top each ask one plain
+ * question and answer it in a line:
  *
- * The rows share one x scale, so a WiFi drop lines up with whatever else
- * happened at that moment, and one crosshair runs through all of them.
+ *   How close was the countdown?   prediction error at each South green
+ *   Did the lights ever run late?  deadline misses
+ *   Did the boards stay online?    WiFi / MQTT drops and how long they lasted
+ *   How sure is the car?           its confidence, and what it learned
+ *
+ * Under them, one chart per question on one shared time axis, so a WiFi
+ * drop lines up with whatever else happened at that moment, and one
+ * crosshair runs through all of them. Each chart says how to read it.
+ *
  * Hand-rolled SVG like charts.js: no library, the room may be offline.
  * Every label goes in with textContent, never innerHTML.
  */
@@ -29,12 +29,13 @@
     online: '#4a90e2', wifi: '#f5a623', offline: '#e5484d', not_set_up: '#6b7177'
   };
   const LINK_NAMES = {
-    online: 'online', wifi: 'WiFi only', offline: 'offline',
+    online: 'online', wifi: 'WiFi only, no broker', offline: 'offline',
     not_set_up: 'WiFi not set up', no_data: 'no data'
   };
   const RANGES = { '15m': 15, '1h': 60, '6h': 360, all: 60 * 24 * 365 };
   const REFRESH_MS = 5000;
-  const PAD_L = 52, PAD_R = 16;        // plot inset, the same in every row
+  const DEADLINE_US = 11000;           // the control loop's deadline
+  const PAD_L = 72, PAD_R = 16;        // plot inset, the same in every row
 
   const $ = function (id) { return document.getElementById(id); };
 
@@ -58,9 +59,18 @@
     return d.getDate() + ' ' + d.toLocaleString('en', { month: 'short' }) + ' ' + hm;
   }
 
-  function secs(ms) {
-    const s = ms / 1000;
-    return (s > 0 ? '+' : '') + s.toFixed(1) + ' s';
+  // error_ms > 0: the car expected green later than it came, i.e. green
+  // came EARLY. Said in words, never as a sign.
+  function earlyLate(ms) {
+    const s = Math.abs(ms) / 1000;
+    if (s < 0.05) return 'on time';
+    return s.toFixed(1) + ' s ' + (ms > 0 ? 'early' : 'late');
+  }
+
+  function duration(sec) {
+    if (sec < 90) return Math.round(sec) + ' s';
+    if (sec < 5400) return Math.round(sec / 60) + ' min';
+    return (sec / 3600).toFixed(1) + ' h';
   }
 
   // ------------------------------------------------------------ state ---
@@ -75,8 +85,8 @@
     hoverTs: null
   };
 
-  // Plot width in px for the current layout. Every row's SVG is drawn at its
-  // real pixel size (viewBox = size), so text never stretches.
+  // Every row's SVG is drawn at its real pixel size (viewBox = size), so
+  // text never stretches.
   function sizeOf(svg) {
     const r = svg.getBoundingClientRect();
     return { w: Math.max(200, Math.round(r.width)), h: Math.round(r.height) };
@@ -122,30 +132,128 @@
     return out;
   }
 
-  // ------------------------------------------------- row 1: pred error ---
+  // ------------------------------------------------------ the answers ---
+  //
+  // Each returns { value, detail } for one tile. value is the answer in a
+  // few words; detail is the one line of evidence behind it.
 
-  function drawPred(svg, s, pts) {
+  function answerCountdown(pts) {
+    if (!pts.length) return { value: 'No data yet', detail: 'No South greens recorded in this range' };
+    const avg = function (list) {
+      let sum = 0;
+      for (const p of list) sum += Math.abs(p.error_ms);
+      return sum / list.length / 1000;
+    };
+    const learned = pts.filter(function (p) { return p.src === 'learned'; });
+    const told = pts.filter(function (p) { return p.src !== 'learned'; });
+    const parts = [];
+    if (learned.length) parts.push("Car's own guess " + avg(learned).toFixed(1) + ' s off');
+    if (told.length) parts.push('told by junction ' + avg(told).toFixed(1) + ' s off');
+    return {
+      value: avg(pts).toFixed(1) + ' s off on average',
+      detail: pts.length + (pts.length === 1 ? ' green. ' : ' greens. ') + parts.join('; ')
+    };
+  }
+
+  function answerDeadlines(rows) {
+    const all = rows.junction.concat(rows.car);
+    if (!all.length) return { value: 'No data yet', detail: 'No timing stats recorded in this range' };
+    let n = 0, worst = 0, loadMin = 0;
+    for (const r of all) { n += r.misses; worst = Math.max(worst, r.max_period_us); }
+    for (const r of rows.junction) if (r.load) loadMin++;
+    const value = n === 0 ? 'Never: 0 missed deadlines' : n + (n === 1 ? ' missed deadline' : ' missed deadlines');
+    let detail = 'slowest loop ' + (worst / 1000).toFixed(2) + ' ms, limit ' + DEADLINE_US / 1000 + ' ms';
+    if (loadMin) detail += ', incl. ' + loadMin + ' min of stress test';
+    return { value: value, detail: detail };
+  }
+
+  // A drop is the board itself reporting it lost the link (offline or WiFi
+  // only), counted from its last moment online to its next. A gap with no
+  // data is not one on its own: that is usually the laptop not listening.
+  function outages(list) {
+    const out = [];
+    let lastUp = null, down = false;
+    for (const sp of list) {
+      if (sp.state === 'online') {
+        if (down && lastUp !== null) out.push(sp.start - lastUp);
+        lastUp = sp.end;
+        down = false;
+      } else if (sp.state === 'offline' || sp.state === 'wifi') {
+        down = true;
+      }
+    }
+    if (down && lastUp !== null) out.push(st.t1 - lastUp);    // still down
+    return out;
+  }
+
+  function answerOnline(spans) {
+    const devs = ['junction', 'car'].filter(function (d) { return spans[d].length; });
+    if (!devs.length) return { value: 'No data yet', detail: 'No heartbeats recorded in this range' };
+    if (devs.every(function (d) {
+      return spans[d].every(function (sp) { return sp.state === 'not_set_up' || sp.state === 'no_data'; });
+    })) {
+      return { value: 'WiFi not set up', detail: 'set the SSID in menuconfig to go online' };
+    }
+    let drops = 0, longest = 0;
+    const per = [];
+    for (const d of devs) {
+      const o = outages(spans[d]);
+      drops += o.length;
+      for (const s of o) longest = Math.max(longest, s);
+      per.push(d + ' ' + o.length);
+    }
+    if (!drops) return { value: 'Yes: no drops', detail: 'junction and car stayed connected' };
+    return {
+      value: drops + (drops === 1 ? ' drop' : ' drops'),
+      detail: per.join(', ') + '; longest ' + duration(longest) + ' offline'
+    };
+  }
+
+  function answerLearning(pts) {
+    if (!pts.length) return { value: 'No data yet', detail: 'No car predictions recorded in this range' };
+    const last = pts[pts.length - 1];
+    const cycle = last.cycle_ms > 0 ? (last.cycle_ms / 1000).toFixed(1) + ' s cycle' : null;
+    const seen = typeof last.cycles === 'number'
+      ? last.cycles + (last.cycles === 1 ? ' cycle' : ' cycles') : null;
+    if (last.src === 'broadcast') {
+      return {
+        value: 'Told by the junction',
+        detail: 'broadcast on' + (cycle ? '; its own guess so far: ' + cycle : '')
+      };
+    }
+    return {
+      value: Math.round((last.conf || 0) * 100) + '% sure',
+      detail: cycle ? 'learned a ' + cycle + (seen ? ' from ' + seen : '') : 'still learning the cycle'
+    };
+  }
+
+  function setTile(id, a) {
+    $(id + 'Val').textContent = a.value;
+    $(id + 'Det').textContent = a.detail;
+  }
+
+  // ------------------------------------------------- chart: countdown ---
+
+  function drawCountdown(svg, s, pts) {
     const top = 8, bot = s.h - 6;
     timeGrid(svg, s.w, top, bot);
     if (!pts.length) return empty(svg, s, 'No South greens recorded in this range');
 
-    // Symmetric range around zero, at least +-2 s so a perfect run still
-    // looks perfect rather than zoomed into noise.
+    // Symmetric range around "on time", at least 2 s each way so a perfect
+    // run still looks perfect rather than zoomed into noise.
     let m = 2000;
     for (const p of pts) m = Math.max(m, Math.abs(p.error_ms));
     m = Math.ceil(m / 1000) * 1000;
     const yOf = function (v) { return top + (bot - top) * (1 - (v + m) / (2 * m)); };
 
-    for (const v of [m, 0, -m]) {
-      text(svg, PAD_L - 8, yOf(v) + 4, (v / 1000 > 0 ? '+' : '') + (v / 1000) + ' s', { 'text-anchor': 'end' });
-    }
-    // The zero line is a reference line: dashed, secondary ink, named.
+    text(svg, PAD_L - 8, yOf(m) + 8, (m / 1000) + ' s early', { 'text-anchor': 'end' });
+    text(svg, PAD_L - 8, yOf(-m), (m / 1000) + ' s late', { 'text-anchor': 'end' });
+    text(svg, PAD_L - 8, yOf(0) + 4, 'on time', { 'text-anchor': 'end' });
+    // "on time" is a reference line: dashed, secondary ink.
     el('line', {
       x1: PAD_L, x2: s.w - PAD_R, y1: yOf(0), y2: yOf(0),
       stroke: C.ink2, 'stroke-width': 1.5, 'stroke-dasharray': '6 4'
     }, svg);
-    // named at the left end: the newest dots sit at the right
-    text(svg, PAD_L + 6, yOf(0) - 5, 'on time');
 
     for (const p of pts) {
       el('circle', {
@@ -156,27 +264,14 @@
     }
   }
 
-  function sumPred(pts) {
-    if (!pts.length) return '';
-    let worst = pts[0];
-    let sum = 0;
-    for (const p of pts) {
-      sum += Math.abs(p.error_ms);
-      if (Math.abs(p.error_ms) > Math.abs(worst.error_ms)) worst = p;
-    }
-    return pts.length + (pts.length === 1 ? ' green' : ' greens') +
-      ', average ' + (sum / pts.length / 1000).toFixed(1) + ' s off, worst ' + secs(worst.error_ms);
-  }
+  // -------------------------------------------------- chart: deadlines ---
 
-  // ---------------------------------------------- row 2: deadline misses -
-
-  function drawMisses(svg, s, rows) {
-    const top = 8, bot = s.h - 6;
-    const devs = ['junction', 'car'];
+  function drawDeadlines(svg, s, rows) {
+    const top = 6, bot = s.h - 6;
     const all = rows.junction.concat(rows.car);
 
-    // Load-on minutes: a quiet wash behind everything, so the claim
-    // "load does not cause misses" can be read straight off the row.
+    // Stress-test minutes: a quiet wash behind everything, so "load does
+    // not cause misses" can be read straight off the row.
     const per = (s.w - PAD_L - PAD_R) / Math.max(1, (st.t1 - st.t0) / 60);
     for (const r of rows.junction) {
       if (!r.load) continue;
@@ -190,19 +285,17 @@
 
     let max = 0;
     for (const r of all) max = Math.max(max, r.misses);
-    const hi = Math.max(1, max);
-    const yOf = function (v) { return bot - (bot - top) * v / hi; };
     el('line', { x1: PAD_L, x2: s.w - PAD_R, y1: bot + 0.5, y2: bot + 0.5, stroke: C.grid }, svg);
-    text(svg, PAD_L - 8, yOf(hi) + 4, String(hi), { 'text-anchor': 'end' });
     text(svg, PAD_L - 8, bot + 4, '0', { 'text-anchor': 'end' });
-
     if (max === 0) {
-      text(svg, PAD_L + 8, top + 14, 'No misses', { fill: C.ink2 });
+      text(svg, PAD_L + 8, (top + bot) / 2 + 4, 'None missed', { fill: C.ink2 });
       return;
     }
+    const yOf = function (v) { return bot - (bot - top) * v / max; };
+    text(svg, PAD_L - 8, yOf(max) + 8, String(max), { 'text-anchor': 'end' });
     // Junction and car side by side inside each minute, capped thin.
     const bw = Math.max(2, Math.min(10, per / 2 - 2));
-    devs.forEach(function (dev, i) {
+    ['junction', 'car'].forEach(function (dev, i) {
       for (const r of rows[dev]) {
         if (!r.misses) continue;
         const x = xOf(r.ts, s.w) + per / 2 + (i ? 1 : -1 - bw);
@@ -214,25 +307,12 @@
     });
   }
 
-  function sumMisses(rows) {
-    const parts = [];
-    for (const dev of ['junction', 'car']) {
-      if (!rows[dev].length) continue;
-      let n = 0, worst = 0;
-      for (const r of rows[dev]) { n += r.misses; worst = Math.max(worst, r.max_period_us); }
-      parts.push(dev + ' ' + n + (n === 1 ? ' miss' : ' misses') +
-        (worst ? ', worst period ' + (worst / 1000).toFixed(2) + ' ms' : ''));
-    }
-    return parts.join(' · ');
-  }
+  // ----------------------------------------------------- chart: online ---
 
-  // ------------------------------------------------- row 3: link state ---
-
-  function drawLinks(svg, s, spans) {
-    const lanes = ['junction', 'car'];
-    const laneH = 16, gap = 12, top = 6;
+  function drawOnline(svg, s, spans) {
+    const laneH = 16, gap = 10, top = 4;
     timeGrid(svg, s.w, top, s.h - 4);
-    lanes.forEach(function (dev, i) {
+    ['junction', 'car'].forEach(function (dev, i) {
       const y = top + i * (laneH + gap);
       text(svg, PAD_L - 8, y + laneH - 4, dev, { 'text-anchor': 'end' });
       // the empty track: "no data" is the absence of a span
@@ -249,99 +329,53 @@
           x: x0, y: y, width: Math.max(1.5, x1 - x0 - 2), height: laneH, rx: 3,
           fill: C[sp.state] || C.ink3
         }, svg);
-        // name the state inside the span where it fits
-        const name = LINK_NAMES[sp.state];
-        if (x1 - x0 > name.length * 6.5 + 16) {
-          text(svg, x0 + 8, y + laneH - 4, name, {
-            fill: sp.state === 'wifi' ? '#121315' : '#ffffff', 'font-size': 11
-          });
-        }
       }
     });
   }
 
-  function sumLinks(spans) {
-    const parts = [];
-    for (const dev of ['junction', 'car']) {
-      // A drop is the board itself reporting it lost the link (offline or
-      // WiFi only). A gap with no data is not one: that is usually the
-      // laptop not listening, e.g. the server was stopped.
-      const down = function (sp) { return sp.state === 'offline' || sp.state === 'wifi'; };
-      let drops = 0;
-      const list = spans[dev];
-      for (let i = 0; i < list.length; i++) {
-        if (down(list[i]) && !(i > 0 && down(list[i - 1]))) drops++;
-      }
-      if (list.length) parts.push(dev + ' ' + drops + (drops === 1 ? ' drop' : ' drops'));
-    }
-    return parts.join(' · ');
-  }
+  // --------------------------------------------------- chart: learning ---
 
-  // --------------------------------------------------- row 4: learning ---
-
-  function drawLine(svg, s, pts, key, lo, hi, fmt, label) {
-    const top = 8, bot = s.h - 6;
+  // Confidence only. While the junction broadcasts, the car reports 100%
+  // because it is being told the answer, so those stretches are grey and
+  // only the car's own learned guess is in the accent.
+  function drawLearning(svg, s, pts) {
+    const top = 6, bot = s.h - 6;
     timeGrid(svg, s.w, top, bot);
-    const yOf = function (v) { return bot - (bot - top) * (v - lo) / Math.max(1e-9, hi - lo); };
-    text(svg, PAD_L - 8, yOf(hi) + 4, fmt(hi), { 'text-anchor': 'end' });
-    text(svg, PAD_L - 8, yOf(lo) + 4, fmt(lo), { 'text-anchor': 'end' });
+    if (!pts.length) return empty(svg, s, 'No car predictions recorded in this range');
+    const yOf = function (v) { return bot - (bot - top) * v; };
+    text(svg, PAD_L - 8, yOf(1) + 8, '100%', { 'text-anchor': 'end' });
+    text(svg, PAD_L - 8, yOf(0), '0%', { 'text-anchor': 'end' });
     el('line', { x1: PAD_L, x2: s.w - PAD_R, y1: bot + 0.5, y2: bot + 0.5, stroke: C.grid }, svg);
-    text(svg, PAD_L + 8, top + 12, label);
 
-    // Break the line where the car went quiet (reboot, outage): joining
-    // across a gap would invent values nobody measured.
-    let d = '', prev = null;
-    for (const p of pts) {
-      const v = p[key];
-      if (typeof v !== 'number') { prev = null; continue; }
-      const cmd = (prev === null || p.ts - prev > 30) ? 'M' : 'L';
-      d += cmd + xOf(p.ts, s.w).toFixed(1) + ' ' + yOf(v).toFixed(1);
-      prev = p.ts;
-    }
-    el('path', {
-      d: d, fill: 'none', stroke: C.accent, 'stroke-width': 2,
-      'stroke-linejoin': 'round', 'stroke-linecap': 'round'
-    }, svg);
-  }
-
-  function drawLearning(svgConf, svgCycle, pts) {
-    const a = prep(svgConf), b = prep(svgCycle);
-    if (!pts.length) {
-      timeGrid(svgConf, a.w, 8, a.h - 6);
-      timeGrid(svgCycle, b.w, 8, b.h - 6);
-      empty(svgConf, a, 'No car predictions recorded in this range');
-      return;
-    }
-    drawLine(svgConf, a, pts, 'conf', 0, 1,
-      function (v) { return Math.round(v * 100) + '%'; }, 'confidence');
-
-    let lo = Infinity, hi = -Infinity;
-    for (const p of pts) {
-      if (typeof p.cycle_ms === 'number' && p.cycle_ms > 0) {
-        lo = Math.min(lo, p.cycle_ms); hi = Math.max(hi, p.cycle_ms);
+    // One path per unbroken run of the same source. A gap over 30 s (the
+    // car went quiet) breaks the line: joining across it would invent
+    // values nobody measured.
+    let d = '', src = null, prev = null;
+    const flush = function () {
+      if (d) {
+        el('path', {
+          d: d, fill: 'none', stroke: src === 'learned' ? C.accent : C.ink2, 'stroke-width': 2,
+          'stroke-linejoin': 'round', 'stroke-linecap': 'round'
+        }, svg);
       }
+      d = '';
+    };
+    for (const p of pts) {
+      if (typeof p.conf !== 'number') { flush(); prev = null; continue; }
+      const here = p.src === 'learned' ? 'learned' : 'broadcast';
+      const x = xOf(p.ts, s.w).toFixed(1), y = yOf(p.conf).toFixed(1);
+      if (prev === null || p.ts - prev.ts > 30) {
+        flush(); d = 'M' + x + ' ' + y;
+      } else if (here !== src) {
+        // switch colour at the join, so the line stays continuous
+        flush(); d = 'M' + xOf(prev.ts, s.w).toFixed(1) + ' ' + yOf(prev.conf).toFixed(1) + 'L' + x + ' ' + y;
+      } else {
+        d += 'L' + x + ' ' + y;
+      }
+      src = here;
+      prev = p;
     }
-    if (lo === Infinity) {
-      timeGrid(svgCycle, b.w, 8, b.h - 6);
-      empty(svgCycle, b, 'No cycle learned yet');
-      return;
-    }
-    lo = Math.floor(lo / 5000) * 5000;
-    hi = Math.max(lo + 5000, Math.ceil(hi / 5000) * 5000);
-    const shown = pts.map(function (p) {
-      return { ts: p.ts, cycle_ms: p.cycle_ms > 0 ? p.cycle_ms : null };
-    });
-    drawLine(svgCycle, b, shown, 'cycle_ms', lo, hi,
-      function (v) { return (v / 1000) + ' s'; }, 'learned cycle length');
-  }
-
-  function sumLearning(pts) {
-    if (!pts.length) return '';
-    const last = pts[pts.length - 1];
-    let out = 'now ' + Math.round((last.conf || 0) * 100) + '% confident';
-    if (last.cycle_ms > 0) out += ', cycle ' + (last.cycle_ms / 1000).toFixed(1) + ' s';
-    if (typeof last.cycles === 'number') out += ', ' + last.cycles + ' cycles seen';
-    return out;
+    flush();
   }
 
   // --------------------------------------------------------- the axis ---
@@ -384,17 +418,16 @@
       if (st.t1 - st.t0 < 300) st.t0 = st.t1 - 300;
     }
 
-    let s;
-    s = prep($('hPred'));   drawPred($('hPred'), s, pe);
-    s = prep($('hMiss'));   drawMisses($('hMiss'), s, miss);
-    s = prep($('hLinks'));  drawLinks($('hLinks'), s, links);
-    drawLearning($('hConf'), $('hCycle'), learn);
-    drawAxis($('hAxis'));
+    setTile('tCount', answerCountdown(pe));
+    setTile('tDead', answerDeadlines(miss));
+    setTile('tOnline', answerOnline(links));
+    setTile('tLearn', answerLearning(learn));
 
-    $('hPredSum').textContent = sumPred(pe);
-    $('hMissSum').textContent = sumMisses(miss);
-    $('hLinksSum').textContent = sumLinks(links);
-    $('hLearnSum').textContent = sumLearning(learn);
+    drawCountdown($('hPred'), prep($('hPred')), pe);
+    drawDeadlines($('hMiss'), prep($('hMiss')), miss);
+    drawOnline($('hLinks'), prep($('hLinks')), links);
+    drawLearning($('hConf'), prep($('hConf')), learn);
+    drawAxis($('hAxis'));
 
     const any = pe.length || learn.length || miss.junction.length || miss.car.length ||
       links.junction.length || links.car.length;
@@ -409,8 +442,8 @@
 
   // ------------------------------------------------------- hover layer ---
 
-  // One crosshair through every row; one readout with every row's value at
-  // that moment. Values lead, names follow.
+  // One crosshair through every chart; one readout with every chart's value
+  // at that moment. Values lead, names follow.
   function hover(ts) {
     const d = st.data;
     if (!d) return;
@@ -428,29 +461,29 @@
     const rows = [];
     rows.push([clock(ts, (st.t1 - st.t0) > 20 * 3600), '']);
 
-    // nearest prediction-error point within 12 px
+    // nearest countdown dot within 12 px
     let best = null;
     for (const p of se.prediction_error || []) {
       const dx = Math.abs(xOf(p.ts, w) - x);
       if (dx <= 12 && (!best || dx < best.dx)) best = { dx: dx, p: p };
     }
-    if (best) rows.push([secs(best.p.error_ms), 'prediction error (' + best.p.src + ')']);
+    if (best) rows.push([earlyLate(best.p.error_ms), 'green vs countdown (' + best.p.src + ')']);
 
     for (const dev of ['junction', 'car']) {
       const m = ((se.misses || {})[dev] || []).find(function (r) { return ts >= r.ts && ts < r.ts + 60; });
-      if (m) rows.push([String(m.misses), dev + ' misses that minute' + (m.load ? ', load on' : '')]);
+      if (m) rows.push([String(m.misses), dev + ' missed deadlines that minute' + (m.load ? ', stress test on' : '')]);
     }
     for (const dev of ['junction', 'car']) {
       const sp = ((se.links || {})[dev] || []).find(function (r) { return ts >= r.start && ts < r.end; });
-      rows.push([sp ? LINK_NAMES[sp.state] : 'no data', dev + ' link']);
+      rows.push([sp ? LINK_NAMES[sp.state] : 'no data', dev]);
     }
     let lp = null;
     for (const p of se.learning || []) {
-      if (p.ts <= ts && ts - p.ts < 30) lp = p;
+      if (p.ts <= ts && ts - p.ts < 30 && (!lp || p.ts > lp.ts)) lp = p;
     }
     if (lp) {
-      rows.push([Math.round((lp.conf || 0) * 100) + '%', 'confidence']);
-      if (lp.cycle_ms > 0) rows.push([(lp.cycle_ms / 1000).toFixed(1) + ' s', 'learned cycle']);
+      rows.push([Math.round((lp.conf || 0) * 100) + '%', 'car sure' + (lp.src === 'broadcast' ? ' (told by junction)' : '')]);
+      if (lp.cycle_ms > 0) rows.push([(lp.cycle_ms / 1000).toFixed(1) + ' s', 'cycle it has learned']);
     }
 
     const tip = $('hTip');
@@ -509,8 +542,8 @@
   let latest = 0;
   async function load(dim) {
     const mine = ++latest;
-    const stack = $('hStack');
-    if (dim) stack.classList.add('loading');    // keep the old frame, dimmed
+    const page = $('viewHistory');
+    if (dim) page.classList.add('loading');     // keep the old frame, dimmed
     try {
       const r = await fetch('/api/history?source=' + st.source + '&minutes=' + RANGES[st.range]);
       const data = r.ok ? await r.json() : null;
@@ -522,7 +555,7 @@
     } catch (e) {
       if (mine === latest) $('hStatus').textContent = 'Could not reach the server';
     } finally {
-      if (mine === latest) stack.classList.remove('loading');
+      if (mine === latest) page.classList.remove('loading');
     }
   }
 

@@ -328,18 +328,33 @@ body[data-tab="history"]     #viewHistory     { display: block; }
   outline: none;
 }
 #hStack:focus-visible { border-color: var(--accent); }
-#hStack.loading .hplot { opacity: .5; }
+#viewHistory.loading .hplot,
+#viewHistory.loading .tile { opacity: .5; }
+
+/* four answer tiles: question, answer, one line of evidence */
+#hTiles {
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px;
+  margin-bottom: 14px;
+}
+.tile {
+  background: var(--surface); border: 1px solid var(--line);
+  border-radius: 14px; padding: 14px 16px 16px;
+}
+.tile h3 { margin: 0 0 10px; font-size: 13px; font-weight: 500; color: var(--ink-2); }
+.tval { font-size: 22px; font-weight: 600; line-height: 1.2; }
+.tdet { margin-top: 6px; font-size: 13px; color: var(--ink-3); }
 
 .hrow { padding: 10px 0 6px; border-bottom: 1px solid var(--line); }
 .hhead {
   display: flex; flex-wrap: wrap; align-items: baseline;
   column-gap: 14px; row-gap: 2px;
-  padding: 0 16px 6px 52px;
+  padding: 0 16px 6px 72px;
   font-size: 13px;
 }
 .hhead h3 { margin: 0; font-size: 13px; font-weight: 600; color: var(--ink); white-space: nowrap; }
-/* the summary takes the rest of the line, or a line of its own if narrow */
-.hsum { margin-left: auto; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+/* how to read the chart, in one line */
+.how { color: var(--ink-3); }
+.hhead .key:first-of-type { margin-left: auto; }
 
 /* legend keys mirror the marks: dot for dots, bar for bars */
 .key { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-3); white-space: nowrap; }
@@ -354,8 +369,8 @@ body[data-tab="history"]     #viewHistory     { display: block; }
 
 .hplot { display: block; width: 100%; height: 72px; }
 .hplot.tall  { height: 132px; }
-.hplot.lanes { height: 50px; }
-.hplot.short { height: 64px; }
+.hplot.lanes { height: 48px; }
+.hplot.short { height: 60px; }
 .hplot.axis  { height: 22px; }
 
 #hCross {
@@ -385,6 +400,7 @@ body[data-tab="history"]     #viewHistory     { display: block; }
 /* ------------------------------------------------------------ narrower --- */
 
 @media (max-width: 1100px) {
+  #hTiles { grid-template-columns: 1fr 1fr; }
   .grid { grid-template-columns: 1fr; grid-template-rows: none; overflow-y: auto; }
   .card2 { min-height: 300px; }
   #card { right: 4%; bottom: 5%; width: min(44%, 380px); padding: 20px 22px; }
