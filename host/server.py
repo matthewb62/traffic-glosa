@@ -45,6 +45,7 @@ import contextlib
 from contextlib import asynccontextmanager
 import json
 import pathlib
+import re
 import sys
 import threading
 import time
@@ -60,7 +61,7 @@ except ImportError:
 try:
     import uvicorn
     from fastapi import FastAPI, WebSocket, WebSocketDisconnect
-    from fastapi.responses import FileResponse
+    from fastapi.responses import HTMLResponse
     from fastapi.staticfiles import StaticFiles
 except ImportError:
     sys.exit(
@@ -436,9 +437,18 @@ def build_app(hub: Hub, backend: Backend,
 
     app = FastAPI(title="traffic-glosa dashboard", lifespan=lifespan)
 
+    # Each server start stamps the page's .css and .js links with a new
+    # ?v=, so a browser holding files from an older version (cached before
+    # these files were sent no-cache) cannot reuse them: to it they are new
+    # addresses. Without this a pulled update can show half-old, e.g. a tab
+    # whose styles are missing.
+    version = str(int(time.time()))
+
     @app.get("/")
-    async def index() -> FileResponse:
-        return FileResponse(STATIC_DIR / "index.html")
+    async def index() -> HTMLResponse:
+        page = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
+        page = re.sub(r'(/static/[\w.-]+\.(?:css|js))"', rf'\1?v={version}"', page)
+        return HTMLResponse(page, headers={"Cache-Control": "no-cache"})
 
     @app.get("/api/history")
     async def history(source: str = "real", minutes: float = 60) -> dict[str, Any]:
@@ -499,8 +509,20 @@ def build_app(hub: Hub, backend: Backend,
         finally:
             hub.remove(ws)
 
-    app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+    app.mount("/static", NoCacheStatic(directory=str(STATIC_DIR)), name="static")
     return app
+
+
+class NoCacheStatic(StaticFiles):
+    """Static files the browser must re-check every load. Without this it
+    may keep an old style.css or app.js for a while after a git pull, and a
+    half-old dashboard breaks in confusing ways. Re-checking costs one tiny
+    request per file on localhost; unchanged files still come back as 304."""
+
+    def file_response(self, *args: Any, **kwargs: Any) -> Any:
+        resp = super().file_response(*args, **kwargs)
+        resp.headers["Cache-Control"] = "no-cache"
+        return resp
 
 
 # ------------------------------------------------------------------- CLI ----
