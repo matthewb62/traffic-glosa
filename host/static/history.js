@@ -1,17 +1,13 @@
 /*
  * history.js -- the History tab, read from /api/history.
  *
- * Answers first, proof below. Four tiles at the top each ask one plain
- * question and answer it in a line:
- *
- *   How close was the countdown?   prediction error at each South green
- *   Did the lights ever run late?  deadline misses
- *   Did the boards stay online?    WiFi / MQTT drops and how long they lasted
- *   How sure is the car?           its confidence, and what it learned
- *
- * Under them, one chart per question on one shared time axis, so a WiFi
- * drop lines up with whatever else happened at that moment, and one
- * crosshair runs through all of them. Each chart says how to read it.
+ * Laid out like Engineering's Timing card. Four figures on top answer the
+ * four questions (countdown error, missed deadlines, connection drops, the
+ * car's confidence); the evidence behind each sits in its (i) pop-up.
+ * Under them one main chart, countdown accuracy, and a timeline of
+ * everything else on the same time axis: each board's link, broadcast,
+ * stress test, missed deadlines and the car's confidence. One crosshair
+ * runs through both.
  *
  * Hand-rolled SVG like charts.js: no library, the room may be offline.
  * Every label goes in with textContent, never innerHTML.
@@ -21,21 +17,26 @@
   'use strict';
 
   const NS = 'http://www.w3.org/2000/svg';
+  // Colours come from the CSS tokens, so the stylesheet is the only palette.
+  const css = getComputedStyle(document.documentElement);
+  const tok = function (name) { return css.getPropertyValue(name).trim(); };
   const C = {
-    accent: '#4a90e2', grid: '#2a2d32', ink2: '#9aa0a8', ink3: '#6b7177',
-    surface: '#1b1d20',
+    accent: tok('--accent'), grid: tok('--line'), ink2: tok('--ink-2'), ink3: tok('--ink-3'),
+    surface: tok('--surface'),
     // Link states. Blue rather than green for "online": green next to
     // amber is too close for red-green colour blindness.
-    online: '#4a90e2', wifi: '#f5a623', offline: '#e5484d', not_set_up: '#6b7177'
+    online: tok('--accent'), wifi: tok('--amber'), offline: tok('--red'), not_set_up: tok('--ink-3')
   };
   const LINK_NAMES = {
     online: 'online', wifi: 'WiFi only, no broker', offline: 'offline',
     not_set_up: 'WiFi not set up', no_data: 'no data'
   };
-  const RANGES = { '15m': 15, '1h': 60, '6h': 360, all: 60 * 24 * 365 };
+  const ALL_MIN = 60 * 24 * 365;
+  const RANGES = { start: ALL_MIN, '15m': 15, '1h': 60, '6h': 360, all: ALL_MIN };
+  const RUN_GAP_S = 300;               // a quiet gap this long ends a run
   const REFRESH_MS = 5000;
   const DEADLINE_US = 11000;           // the control loop's deadline
-  const PAD_L = 72, PAD_R = 16;        // plot inset, the same in every row
+  const PAD_L = 84, PAD_R = 16;        // plot inset, the same in every row
 
   const $ = function (id) { return document.getElementById(id); };
 
@@ -47,7 +48,7 @@
   }
 
   function text(parent, x, y, str, attrs) {
-    const t = el('text', Object.assign({ x: x, y: y, fill: C.ink3, 'font-size': 11 }, attrs || {}), parent);
+    const t = el('text', Object.assign({ x: x, y: y, fill: C.ink3, 'font-size': 12 }, attrs || {}), parent);
     t.textContent = str;
     return t;
   }
@@ -77,7 +78,7 @@
 
   const st = {
     source: 'real',
-    range: '1h',
+    range: 'start',
     data: null,            // last /api/history response
     t0: 0, t1: 1,          // shared x domain (unix seconds)
     timer: null,
@@ -132,13 +133,14 @@
     return out;
   }
 
-  // ------------------------------------------------------ the answers ---
+  // ------------------------------------------------------ the figures ---
   //
-  // Each returns { value, detail } for one tile. value is the answer in a
-  // few words; detail is the one line of evidence behind it.
+  // Each returns { value, unit, bad, info }: the figure, and the lines for
+  // its (i) pop-up, the first being the plain question it answers.
 
-  function answerCountdown(pts) {
-    if (!pts.length) return { value: 'No data yet', detail: 'No South greens recorded in this range' };
+  function figCountdown(pts) {
+    const q = 'How close was the car’s countdown to the real green?';
+    if (!pts.length) return { value: '–', info: [q, 'No South greens recorded yet.'] };
     const avg = function (list) {
       let sum = 0;
       for (const p of list) sum += Math.abs(p.error_ms);
@@ -146,25 +148,23 @@
     };
     const learned = pts.filter(function (p) { return p.src === 'learned'; });
     const told = pts.filter(function (p) { return p.src !== 'learned'; });
-    const parts = [];
-    if (learned.length) parts.push("Car's own guess " + avg(learned).toFixed(1) + ' s off');
-    if (told.length) parts.push('told by junction ' + avg(told).toFixed(1) + ' s off');
-    return {
-      value: avg(pts).toFixed(1) + ' s off on average',
-      detail: pts.length + (pts.length === 1 ? ' green. ' : ' greens. ') + parts.join('; ')
-    };
+    const lines = [q, 'Average over ' + pts.length + (pts.length === 1 ? ' South green.' : ' South greens.')];
+    if (learned.length) lines.push('Car’s own guess: ' + avg(learned).toFixed(1) + ' s off (' + learned.length + ').');
+    if (told.length) lines.push('Told by the junction: ' + avg(told).toFixed(1) + ' s off (' + told.length + ').');
+    return { value: avg(pts).toFixed(1), unit: 's', info: lines };
   }
 
-  function answerDeadlines(rows) {
+  function figDeadlines(rows) {
+    const q = 'Did the traffic lights ever run late?';
     const all = rows.junction.concat(rows.car);
-    if (!all.length) return { value: 'No data yet', detail: 'No timing stats recorded in this range' };
+    const how = 'A deadline is missed when the 10 ms control loop takes longer than ' + DEADLINE_US / 1000 + ' ms.';
+    if (!all.length) return { value: '–', info: [q, how, 'No timing stats recorded yet.'] };
     let n = 0, worst = 0, loadMin = 0;
     for (const r of all) { n += r.misses; worst = Math.max(worst, r.max_period_us); }
     for (const r of rows.junction) if (r.load) loadMin++;
-    const value = n === 0 ? 'Never: 0 missed deadlines' : n + (n === 1 ? ' missed deadline' : ' missed deadlines');
-    let detail = 'slowest loop ' + (worst / 1000).toFixed(2) + ' ms, limit ' + DEADLINE_US / 1000 + ' ms';
-    if (loadMin) detail += ', incl. ' + loadMin + ' min of stress test';
-    return { value: value, detail: detail };
+    const lines = [q, how, 'Slowest loop: ' + (worst / 1000).toFixed(2) + ' ms.'];
+    if (loadMin) lines.push('Includes ' + loadMin + ' min with the stress test on.');
+    return { value: String(n), bad: n > 0, info: lines };
   }
 
   // A drop is the board itself reporting it lost the link (offline or WiFi
@@ -186,58 +186,77 @@
     return out;
   }
 
-  function answerOnline(spans) {
+  function figOnline(spans) {
+    const q = 'Did the boards stay connected?';
+    const how = 'A drop is a board reporting it lost WiFi or the broker.';
     const devs = ['junction', 'car'].filter(function (d) { return spans[d].length; });
-    if (!devs.length) return { value: 'No data yet', detail: 'No heartbeats recorded in this range' };
+    if (!devs.length) return { value: '–', info: [q, how, 'No heartbeats recorded yet.'] };
     if (devs.every(function (d) {
       return spans[d].every(function (sp) { return sp.state === 'not_set_up' || sp.state === 'no_data'; });
     })) {
-      return { value: 'WiFi not set up', detail: 'set the SSID in menuconfig to go online' };
+      return { value: '–', info: [q, 'WiFi is not set up on the boards: set the SSID in menuconfig.'] };
     }
     let drops = 0, longest = 0;
     const per = [];
     for (const d of devs) {
       const o = outages(spans[d]);
       drops += o.length;
-      for (const s of o) longest = Math.max(longest, s);
-      per.push(d + ' ' + o.length);
+      for (const x of o) longest = Math.max(longest, x);
+      per.push(d + ': ' + o.length);
     }
-    if (!drops) return { value: 'Yes: no drops', detail: 'junction and car stayed connected' };
-    return {
-      value: drops + (drops === 1 ? ' drop' : ' drops'),
-      detail: per.join(', ') + '; longest ' + duration(longest) + ' offline'
-    };
+    const lines = [q, how];
+    if (!drops) lines.push('Junction and car stayed connected.');
+    else lines.push(per.join(', ') + '. Longest offline: ' + duration(longest) + '.');
+    return { value: String(drops), bad: drops > 0, info: lines };
   }
 
-  function answerLearning(pts) {
-    if (!pts.length) return { value: 'No data yet', detail: 'No car predictions recorded in this range' };
+  function figLearning(pts) {
+    const q = 'How sure is the car of its countdown right now?';
+    if (!pts.length) return { value: '–', info: [q, 'No car predictions recorded yet.'] };
     const last = pts[pts.length - 1];
     const cycle = last.cycle_ms > 0 ? (last.cycle_ms / 1000).toFixed(1) + ' s cycle' : null;
     const seen = typeof last.cycles === 'number'
       ? last.cycles + (last.cycles === 1 ? ' cycle' : ' cycles') : null;
     if (last.src === 'broadcast') {
       return {
-        value: 'Told by the junction',
-        detail: 'broadcast on' + (cycle ? '; its own guess so far: ' + cycle : '')
+        value: 'Told',
+        info: [q, 'The junction is broadcasting, so the car is told the answer instead of guessing.',
+          cycle ? 'Its own guess so far: a ' + cycle + '.' : 'It has not learned the cycle yet.']
       };
     }
     return {
-      value: Math.round((last.conf || 0) * 100) + '% sure',
-      detail: cycle ? 'learned a ' + cycle + (seen ? ' from ' + seen : '') : 'still learning the cycle'
+      value: String(Math.round((last.conf || 0) * 100)), unit: '%',
+      info: [q, cycle ? 'It learned a ' + cycle + (seen ? ' from ' + seen : '') + ' by watching the light.'
+        : 'Still learning the cycle by watching the light.']
     };
   }
 
-  function setTile(id, a) {
-    $(id + 'Val').textContent = a.value;
-    $(id + 'Det').textContent = a.detail;
+  function setFig(id, f) {
+    const k = $('f' + id);
+    k.textContent = f.value;
+    k.classList.toggle('bad', !!f.bad);
+    if (f.unit) {
+      const u = document.createElement('small');
+      u.textContent = f.unit;
+      k.appendChild(u);
+    }
+    const pop = $('i' + id);
+    pop.textContent = '';
+    f.info.forEach(function (line, i) {
+      const n = document.createElement(i === 0 ? 'b' : 'span');
+      n.textContent = line;
+      pop.appendChild(n);
+      pop.appendChild(document.createElement('br'));
+    });
+    pop.lastChild && pop.removeChild(pop.lastChild);
   }
 
   // ------------------------------------------------- chart: countdown ---
 
   function drawCountdown(svg, s, pts) {
-    const top = 8, bot = s.h - 6;
+    const top = 8, bot = s.h - 8;
     timeGrid(svg, s.w, top, bot);
-    if (!pts.length) return empty(svg, s, 'No South greens recorded in this range');
+    if (!pts.length) return empty(svg, s, 'No South greens recorded yet');
 
     // Symmetric range around "on time", at least 2 s each way so a perfect
     // run still looks perfect rather than zoomed into noise.
@@ -245,111 +264,102 @@
     for (const p of pts) m = Math.max(m, Math.abs(p.error_ms));
     m = Math.ceil(m / 1000) * 1000;
     const yOf = function (v) { return top + (bot - top) * (1 - (v + m) / (2 * m)); };
+    st.predY = yOf;
 
-    text(svg, PAD_L - 8, yOf(m) + 8, (m / 1000) + ' s early', { 'text-anchor': 'end' });
-    text(svg, PAD_L - 8, yOf(-m), (m / 1000) + ' s late', { 'text-anchor': 'end' });
-    text(svg, PAD_L - 8, yOf(0) + 4, 'on time', { 'text-anchor': 'end' });
-    // "on time" is a reference line: dashed, secondary ink.
+    text(svg, PAD_L - 12, yOf(m) + 8, (m / 1000) + ' s early', { 'text-anchor': 'end' });
+    text(svg, PAD_L - 12, yOf(-m), (m / 1000) + ' s late', { 'text-anchor': 'end' });
+    text(svg, PAD_L - 12, yOf(0) + 4, 'on time', { 'text-anchor': 'end', fill: C.ink2 });
     el('line', {
       x1: PAD_L, x2: s.w - PAD_R, y1: yOf(0), y2: yOf(0),
-      stroke: C.ink2, 'stroke-width': 1.5, 'stroke-dasharray': '6 4'
+      stroke: C.ink3, 'stroke-width': 1, 'stroke-dasharray': '4 4'
     }, svg);
 
     for (const p of pts) {
       el('circle', {
-        cx: xOf(p.ts, s.w), cy: yOf(p.error_ms), r: 4.5,
+        cx: xOf(p.ts, s.w), cy: yOf(p.error_ms), r: 5,
         fill: p.src === 'learned' ? C.accent : C.ink2,
         stroke: C.surface, 'stroke-width': 2
       }, svg);
     }
   }
 
-  // -------------------------------------------------- chart: deadlines ---
+  // --------------------------------------------------- chart: timeline ---
 
-  function drawDeadlines(svg, s, rows) {
-    const top = 6, bot = s.h - 6;
-    const all = rows.junction.concat(rows.car);
-
-    // Stress-test minutes: a quiet wash behind everything, so "load does
-    // not cause misses" can be read straight off the row.
-    const per = (s.w - PAD_L - PAD_R) / Math.max(1, (st.t1 - st.t0) / 60);
-    for (const r of rows.junction) {
-      if (!r.load) continue;
-      el('rect', {
-        x: xOf(r.ts, s.w), y: top, width: Math.max(1, per), height: bot - top,
-        fill: C.ink2, opacity: 0.12
-      }, svg);
+  // Merge timestamped pieces into spans, breaking where the gap is long.
+  function spansOf(items, startOf, endOf, gap) {
+    const out = [];
+    for (const it of items) {
+      const a = startOf(it), b = endOf(it);
+      const last = out[out.length - 1];
+      if (last && a - last.end <= gap) last.end = Math.max(last.end, b);
+      else out.push({ start: a, end: b });
     }
-    timeGrid(svg, s.w, top, bot);
-    if (!all.length) return empty(svg, s, 'No timing stats recorded in this range');
-
-    let max = 0;
-    for (const r of all) max = Math.max(max, r.misses);
-    el('line', { x1: PAD_L, x2: s.w - PAD_R, y1: bot + 0.5, y2: bot + 0.5, stroke: C.grid }, svg);
-    text(svg, PAD_L - 8, bot + 4, '0', { 'text-anchor': 'end' });
-    if (max === 0) {
-      text(svg, PAD_L + 8, (top + bot) / 2 + 4, 'None missed', { fill: C.ink2 });
-      return;
-    }
-    const yOf = function (v) { return bot - (bot - top) * v / max; };
-    text(svg, PAD_L - 8, yOf(max) + 8, String(max), { 'text-anchor': 'end' });
-    // Junction and car side by side inside each minute, capped thin.
-    const bw = Math.max(2, Math.min(10, per / 2 - 2));
-    ['junction', 'car'].forEach(function (dev, i) {
-      for (const r of rows[dev]) {
-        if (!r.misses) continue;
-        const x = xOf(r.ts, s.w) + per / 2 + (i ? 1 : -1 - bw);
-        el('rect', {
-          x: x, y: yOf(r.misses), width: bw, height: bot - yOf(r.misses), rx: 1.5,
-          fill: dev === 'junction' ? C.accent : C.ink2
-        }, svg);
-      }
-    });
+    return out;
   }
 
-  // ----------------------------------------------------- chart: online ---
+  function bar(svg, s, a, b, y, h, fill, opacity) {
+    a = Math.max(st.t0, a); b = Math.min(st.t1, b);
+    if (b <= a) return;
+    const x0 = xOf(a, s.w), x1 = xOf(b, s.w);
+    el('rect', {
+      x: x0, y: y, width: Math.max(2, x1 - x0 - 2), height: h, rx: 3,
+      fill: fill, opacity: opacity === undefined ? 1 : opacity
+    }, svg);
+  }
 
-  function drawOnline(svg, s, spans) {
-    const laneH = 16, gap = 10, top = 4;
-    timeGrid(svg, s.w, top, s.h - 4);
+  const LANE_H = 14, LANE_GAP = 12, CONF_H = 32;
+
+  function drawLanes(svg, s, links, learn, miss) {
+    const lanes = ['Junction', 'Car', 'Broadcast', 'Stress test', 'Missed', 'Car sure'];
+    const ys = [];
+    let y = 4;
+    for (let i = 0; i < lanes.length; i++) { ys.push(y); y += (i === 5 ? CONF_H : LANE_H) + LANE_GAP; }
+    timeGrid(svg, s.w, 0, s.h);
+
+    lanes.forEach(function (name, i) {
+      const h = i === 5 ? CONF_H : LANE_H;
+      text(svg, PAD_L - 12, ys[i] + h / 2 + 4, name, { 'text-anchor': 'end' });
+      if (i < 5) {
+        el('rect', {
+          x: PAD_L, y: ys[i], width: s.w - PAD_L - PAD_R, height: h, rx: 4,
+          fill: 'none', stroke: C.grid
+        }, svg);
+      } else {
+        el('line', { x1: PAD_L, x2: s.w - PAD_R, y1: ys[i] + h + 0.5, y2: ys[i] + h + 0.5, stroke: C.grid }, svg);
+      }
+    });
+
+    // each board's link
     ['junction', 'car'].forEach(function (dev, i) {
-      const y = top + i * (laneH + gap);
-      text(svg, PAD_L - 8, y + laneH - 4, dev, { 'text-anchor': 'end' });
-      // the empty track: "no data" is the absence of a span
-      el('rect', {
-        x: PAD_L, y: y, width: s.w - PAD_L - PAD_R, height: laneH, rx: 4,
-        fill: 'none', stroke: C.grid
-      }, svg);
-      for (const sp of spans[dev]) {
+      for (const sp of links[dev]) {
         if (sp.state === 'no_data') continue;
-        const a = Math.max(st.t0, sp.start), b = Math.min(st.t1, sp.end);
-        if (b <= a) continue;
-        const x0 = xOf(a, s.w), x1 = xOf(b, s.w);
-        el('rect', {
-          x: x0, y: y, width: Math.max(1.5, x1 - x0 - 2), height: laneH, rx: 3,
-          fill: C[sp.state] || C.ink3
-        }, svg);
+        bar(svg, s, sp.start, sp.end, ys[i], LANE_H, C[sp.state] || C.ink3);
       }
     });
-  }
 
-  // --------------------------------------------------- chart: learning ---
+    // broadcast: while the car was being told the answer
+    const told = learn.filter(function (p) { return p.src === 'broadcast'; });
+    for (const sp of spansOf(told, function (p) { return p.ts; }, function (p) { return p.ts + 1; }, 30)) {
+      bar(svg, s, sp.start, sp.end, ys[2], LANE_H, C.accent);
+    }
 
-  // Confidence only. While the junction broadcasts, the car reports 100%
-  // because it is being told the answer, so those stretches are grey and
-  // only the car's own learned guess is in the accent.
-  function drawLearning(svg, s, pts) {
-    const top = 6, bot = s.h - 6;
-    timeGrid(svg, s.w, top, bot);
-    if (!pts.length) return empty(svg, s, 'No car predictions recorded in this range');
+    // stress test: minutes with the load task on
+    const loaded = miss.junction.filter(function (r) { return r.load; });
+    for (const sp of spansOf(loaded, function (r) { return r.ts; }, function (r) { return r.ts + 60; }, 1)) {
+      bar(svg, s, sp.start, sp.end, ys[3], LANE_H, C.ink2, 0.55);
+    }
+
+    // missed deadlines: any minute where either board ran late
+    for (const r of miss.junction.concat(miss.car)) {
+      if (r.misses) bar(svg, s, r.ts, r.ts + 60, ys[4], LANE_H, C.offline);
+    }
+
+    // the car's confidence: grey while told, blue for its own guess. A gap
+    // over 30 s breaks the line rather than inventing values.
+    const top = ys[5], bot = ys[5] + CONF_H;
     const yOf = function (v) { return bot - (bot - top) * v; };
-    text(svg, PAD_L - 8, yOf(1) + 8, '100%', { 'text-anchor': 'end' });
-    text(svg, PAD_L - 8, yOf(0), '0%', { 'text-anchor': 'end' });
-    el('line', { x1: PAD_L, x2: s.w - PAD_R, y1: bot + 0.5, y2: bot + 0.5, stroke: C.grid }, svg);
-
-    // One path per unbroken run of the same source. A gap over 30 s (the
-    // car went quiet) breaks the line: joining across it would invent
-    // values nobody measured.
+    st.laneYs = ys;
+    st.confY = yOf;
     let d = '', src = null, prev = null;
     const flush = function () {
       if (d) {
@@ -360,17 +370,16 @@
       }
       d = '';
     };
-    for (const p of pts) {
+    for (const p of learn) {
       if (typeof p.conf !== 'number') { flush(); prev = null; continue; }
       const here = p.src === 'learned' ? 'learned' : 'broadcast';
-      const x = xOf(p.ts, s.w).toFixed(1), y = yOf(p.conf).toFixed(1);
+      const x = xOf(p.ts, s.w).toFixed(1), yy = yOf(p.conf).toFixed(1);
       if (prev === null || p.ts - prev.ts > 30) {
-        flush(); d = 'M' + x + ' ' + y;
+        flush(); d = 'M' + x + ' ' + yy;
       } else if (here !== src) {
-        // switch colour at the join, so the line stays continuous
-        flush(); d = 'M' + xOf(prev.ts, s.w).toFixed(1) + ' ' + yOf(prev.conf).toFixed(1) + 'L' + x + ' ' + y;
+        flush(); d = 'M' + xOf(prev.ts, s.w).toFixed(1) + ' ' + yOf(prev.conf).toFixed(1) + 'L' + x + ' ' + yy;
       } else {
-        d += 'L' + x + ' ' + y;
+        d += 'L' + x + ' ' + yy;
       }
       src = here;
       prev = p;
@@ -388,6 +397,26 @@
     }
   }
 
+  // Where the latest run began: walk back from the newest record while the
+  // records keep touching, and stop at the first quiet gap of RUN_GAP_S.
+  function runStart(pe, learn, miss, links) {
+    const iv = [];
+    for (const p of pe) iv.push([p.ts, p.ts]);
+    for (const p of learn) iv.push([p.ts, p.ts]);
+    for (const dev of ['junction', 'car']) {
+      for (const r of miss[dev]) iv.push([r.ts, r.ts + 60]);
+      for (const sp of links[dev]) if (sp.state !== 'no_data') iv.push([sp.start, sp.end]);
+    }
+    if (!iv.length) return null;
+    iv.sort(function (a, b) { return b[1] - a[1]; });
+    let cur = iv[0][0];
+    for (const v of iv) {
+      if (v[1] < cur - RUN_GAP_S) break;
+      cur = Math.min(cur, v[0]);
+    }
+    return cur;
+  }
+
   // ------------------------------------------------------------ render ---
 
   function render() {
@@ -403,34 +432,47 @@
     const miss = se.misses || { junction: [], car: [] };
     const links = se.links || { junction: [], car: [] };
 
-    // Shared x domain. "All" starts at the first thing recorded, not a year ago.
+    // Shared x domain. "This run" fits the latest recording; "All" starts
+    // at the first thing recorded, not a year ago.
     st.t1 = d.now;
     st.t0 = d.since;
-    if (st.range === 'all') {
+    if (st.range === 'start' || st.range === 'all') {
       let first = Infinity;
-      for (const p of pe) first = Math.min(first, p.ts);
-      for (const p of learn) first = Math.min(first, p.ts);
-      for (const dev of ['junction', 'car']) {
-        for (const r of miss[dev] || []) first = Math.min(first, r.ts);
-        for (const r of links[dev] || []) first = Math.min(first, r.start);
+      if (st.range === 'start') {
+        const r = runStart(pe, learn, miss, links);
+        if (r !== null) first = r;
+      } else {
+        for (const p of pe) first = Math.min(first, p.ts);
+        for (const p of learn) first = Math.min(first, p.ts);
+        for (const dev of ['junction', 'car']) {
+          for (const r of miss[dev] || []) first = Math.min(first, r.ts);
+          for (const r of links[dev] || []) first = Math.min(first, r.start);
+        }
       }
       st.t0 = first === Infinity ? d.now - 3600 : first;
-      if (st.t1 - st.t0 < 300) st.t0 = st.t1 - 300;
+      if (st.t1 - st.t0 < 120) st.t0 = st.t1 - 120;
     }
 
-    setTile('tCount', answerCountdown(pe));
-    setTile('tDead', answerDeadlines(miss));
-    setTile('tOnline', answerOnline(links));
-    setTile('tLearn', answerLearning(learn));
+    // Figures count only what is on screen.
+    const inRange = function (p) { return p.ts >= st.t0; };
+    const pe2 = pe.filter(inRange), learn2 = learn.filter(inRange);
+    const miss2 = { junction: miss.junction.filter(inRange), car: miss.car.filter(inRange) };
+    const links2 = {};
+    for (const dev of ['junction', 'car']) {
+      links2[dev] = links[dev].filter(function (sp) { return sp.end > st.t0; });
+    }
 
-    drawCountdown($('hPred'), prep($('hPred')), pe);
-    drawDeadlines($('hMiss'), prep($('hMiss')), miss);
-    drawOnline($('hLinks'), prep($('hLinks')), links);
-    drawLearning($('hConf'), prep($('hConf')), learn);
+    setFig('Count', figCountdown(pe2));
+    setFig('Miss', figDeadlines(miss2));
+    setFig('Drops', figOnline(links2));
+    setFig('Conf', figLearning(learn2));
+
+    drawCountdown($('hPred'), prep($('hPred')), pe2);
+    drawLanes($('hLanes'), prep($('hLanes')), links2, learn2, miss2);
     drawAxis($('hAxis'));
 
-    const any = pe.length || learn.length || miss.junction.length || miss.car.length ||
-      links.junction.length || links.car.length;
+    const any = pe2.length || learn2.length || miss2.junction.length || miss2.car.length ||
+      links2.junction.length || links2.car.length;
     const rec = d.mqtt && d.mqtt.enabled
       ? (d.mqtt.connected ? 'Recording from the broker' : 'Connecting to the broker')
       : 'Not recording: start the server with --mqtt';
@@ -444,6 +486,121 @@
 
   // One crosshair through every chart; one readout with every chart's value
   // at that moment. Values lead, names follow.
+  // What one moment looks like in every row, top to bottom as on screen.
+  // Each item: the row's own label, its value, a note, and the colour and
+  // shape of its mark, so a readout line can be matched to its row. kind:
+  // 'dot' (countdown), 'bar' (a lane), 'line' (confidence); off = hollow.
+  function moment(ts, w, x) {
+    const se = (st.data && st.data.series) || {};
+    const out = { pred: null, lanes: [] };
+
+    let best = null;
+    for (const p of se.prediction_error || []) {
+      const dx = Math.abs(xOf(p.ts, w) - x);
+      if (dx <= 12 && (!best || dx < best.dx)) best = { dx: dx, p: p };
+    }
+    if (best) {
+      const learned = best.p.src === 'learned';
+      out.pred = {
+        p: best.p, label: 'Countdown', value: earlyLate(best.p.error_ms),
+        note: learned ? "car's own guess" : 'told by the junction',
+        colour: learned ? C.accent : C.ink2, kind: 'dot'
+      };
+    }
+
+    for (const dev of ['junction', 'car']) {
+      const sp = ((se.links || {})[dev] || []).find(function (r) { return ts >= r.start && ts < r.end; });
+      const state = sp ? sp.state : 'no_data';
+      out.lanes.push({
+        label: dev === 'junction' ? 'Junction' : 'Car', value: LINK_NAMES[state],
+        colour: C[state] || C.ink3, kind: 'bar', off: state === 'no_data'
+      });
+    }
+
+    let lp = null;
+    for (const p of se.learning || []) {
+      if (p.ts <= ts && ts - p.ts < 30 && (!lp || p.ts > lp.ts)) lp = p;
+    }
+    const told = !!lp && lp.src === 'broadcast';
+    out.lanes.push({
+      label: 'Broadcast', value: lp ? (told ? 'on' : 'off') : 'no data',
+      colour: C.accent, kind: 'bar', off: !told
+    });
+
+    const minute = function (dev) {
+      return ((se.misses || {})[dev] || []).find(function (r) { return ts >= r.ts && ts < r.ts + 60; });
+    };
+    const mj = minute('junction'), mc = minute('car');
+    out.lanes.push({
+      label: 'Stress test', value: mj ? (mj.load ? 'on' : 'off') : 'no data',
+      colour: C.ink2, kind: 'bar', off: !(mj && mj.load), fade: true
+    });
+    const nMiss = (mj ? mj.misses : 0) + (mc ? mc.misses : 0);
+    out.lanes.push({
+      label: 'Missed', value: (mj || mc) ? String(nMiss) : 'no data',
+      note: (mj || mc) ? 'junction ' + (mj ? mj.misses : '–') + ', car ' + (mc ? mc.misses : '–') + ' that minute' : '',
+      colour: C.offline, kind: 'bar', off: !nMiss
+    });
+
+    out.lanes.push(lp ? {
+      label: 'Car sure', value: Math.round((lp.conf || 0) * 100) + '%',
+      note: told ? 'told by the junction'
+        : (lp.cycle_ms > 0 ? 'learned a ' + (lp.cycle_ms / 1000).toFixed(1) + ' s cycle' : 'still learning'),
+      colour: told ? C.ink2 : C.accent, kind: 'line', conf: lp.conf || 0
+    } : { label: 'Car sure', value: 'no data', colour: C.ink3, kind: 'line', off: true });
+    return out;
+  }
+
+  function line(label, value, note, colour, kind, off, fade) {
+    const div = document.createElement('div');
+    div.className = 'r';
+    const sw = document.createElement('i');
+    sw.className = 'sw ' + kind + (off ? ' off' : '');
+    sw.style.setProperty('--c', colour);
+    if (fade && !off) sw.style.opacity = '0.55';     // as drawn in its lane
+    div.appendChild(sw);
+    const l = document.createElement('span');
+    l.className = 'l';
+    l.textContent = label;
+    div.appendChild(l);
+    const b = document.createElement('b');
+    b.textContent = value;
+    div.appendChild(b);
+    if (note) {
+      const n = document.createElement('span');
+      n.textContent = note;
+      div.appendChild(n);
+    }
+    return div;
+  }
+
+  // Markers where the crosshair crosses each row: a ring on the countdown
+  // dot being read, and a dot on every lane in that lane's colour.
+  function markers(m, x) {
+    for (const old of document.querySelectorAll('#hStack .hmark')) old.remove();
+    if (m.pred && st.predY) {
+      const g = el('g', { class: 'hmark' }, $('hPred'));
+      el('circle', {
+        cx: xOf(m.pred.p.ts, sizeOf($('hPred')).w), cy: st.predY(m.pred.p.error_ms), r: 9,
+        fill: 'none', stroke: C.ink2, 'stroke-width': 1.5
+      }, g);
+    }
+    if (!st.laneYs) return;
+    const g = el('g', { class: 'hmark' }, $('hLanes'));
+    m.lanes.forEach(function (ln, i) {
+      const cy = ln.kind === 'line'
+        ? (ln.off ? st.laneYs[5] + CONF_H : st.confY(ln.conf))
+        : st.laneYs[i] + LANE_H / 2;
+      el('circle', {
+        cx: x, cy: cy, r: 4.5,
+        fill: ln.off ? C.surface : ln.colour,
+        stroke: ln.off ? C.ink3 : C.surface, 'stroke-width': ln.off ? 1.5 : 2
+      }, g);
+    });
+  }
+
+  // One crosshair through both charts; one readout with every row's value
+  // at that moment, in the rows' own words and order.
   function hover(ts) {
     const d = st.data;
     if (!d) return;
@@ -452,64 +609,48 @@
     const w = sizeOf(svg).w;
     const x = xOf(ts, w);
     const off = svg.getBoundingClientRect().left - stack.getBoundingClientRect().left;
-    const line = $('hCross');
-    line.hidden = false;
-    line.style.left = (off + x) + 'px';
+    const cross = $('hCross');
+    cross.hidden = false;
+    cross.style.left = (off + x) + 'px';
     st.hoverTs = ts;
 
-    const se = d.series || {};
-    const rows = [];
-    rows.push([clock(ts, (st.t1 - st.t0) > 20 * 3600), '']);
-
-    // nearest countdown dot within 12 px
-    let best = null;
-    for (const p of se.prediction_error || []) {
-      const dx = Math.abs(xOf(p.ts, w) - x);
-      if (dx <= 12 && (!best || dx < best.dx)) best = { dx: dx, p: p };
-    }
-    if (best) rows.push([earlyLate(best.p.error_ms), 'green vs countdown (' + best.p.src + ')']);
-
-    for (const dev of ['junction', 'car']) {
-      const m = ((se.misses || {})[dev] || []).find(function (r) { return ts >= r.ts && ts < r.ts + 60; });
-      if (m) rows.push([String(m.misses), dev + ' missed deadlines that minute' + (m.load ? ', stress test on' : '')]);
-    }
-    for (const dev of ['junction', 'car']) {
-      const sp = ((se.links || {})[dev] || []).find(function (r) { return ts >= r.start && ts < r.end; });
-      rows.push([sp ? LINK_NAMES[sp.state] : 'no data', dev]);
-    }
-    let lp = null;
-    for (const p of se.learning || []) {
-      if (p.ts <= ts && ts - p.ts < 30 && (!lp || p.ts > lp.ts)) lp = p;
-    }
-    if (lp) {
-      rows.push([Math.round((lp.conf || 0) * 100) + '%', 'car sure' + (lp.src === 'broadcast' ? ' (told by junction)' : '')]);
-      if (lp.cycle_ms > 0) rows.push([(lp.cycle_ms / 1000).toFixed(1) + ' s', 'cycle it has learned']);
-    }
+    const m = moment(ts, w, x);
+    markers(m, x);
 
     const tip = $('hTip');
     tip.textContent = '';
-    for (const r of rows) {
-      const div = document.createElement('div');
-      const b = document.createElement('b');
-      b.textContent = r[0];
-      div.appendChild(b);
-      if (r[1]) {
-        const span = document.createElement('span');
-        span.textContent = r[1];
-        div.appendChild(span);
-      }
-      tip.appendChild(div);
-    }
+    const head = document.createElement('div');
+    head.className = 'when';
+    head.textContent = clock(ts, (st.t1 - st.t0) > 20 * 3600);
+    tip.appendChild(head);
+
+    const g1 = document.createElement('div');
+    g1.className = 'grp';
+    g1.dataset.title = 'Countdown accuracy';
+    if (m.pred) g1.appendChild(line(m.pred.label, m.pred.value, m.pred.note, m.pred.colour, 'dot'));
+    else g1.appendChild(line('Countdown', 'no green here', '', C.ink3, 'dot', true));
+    tip.appendChild(g1);
+
+    const g2 = document.createElement('div');
+    g2.className = 'grp';
+    g2.dataset.title = 'Timeline';
+    for (const ln of m.lanes) g2.appendChild(line(ln.label, ln.value, ln.note, ln.colour, ln.kind, ln.off, ln.fade));
+    tip.appendChild(g2);
+
     tip.hidden = false;
     const sw = stack.getBoundingClientRect().width;
     const tw = tip.getBoundingClientRect().width;
-    tip.style.left = Math.min(sw - tw - 4, Math.max(4, off + x + 14)) + 'px';
+    // Right of the cursor, or flipped to its left when there is no room,
+    // so it never covers the point being read.
+    const right = off + x + 14;
+    tip.style.left = Math.max(4, right + tw <= sw - 4 ? right : off + x - 14 - tw) + 'px';
   }
 
   function unhover() {
     st.hoverTs = null;
     $('hCross').hidden = true;
     $('hTip').hidden = true;
+    for (const old of document.querySelectorAll('#hStack .hmark')) old.remove();
   }
 
   function wireHover() {

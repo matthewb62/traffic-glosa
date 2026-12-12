@@ -143,86 +143,59 @@
       <button data-source="sim" aria-pressed="false">Simulation</button>
     </div>
     <div class="seg" id="hRange" role="group" aria-label="Time range">
+      <button data-range="start" aria-pressed="true">This run</button>
       <button data-range="15m" aria-pressed="false">15m</button>
-      <button data-range="1h" aria-pressed="true">1h</button>
+      <button data-range="1h" aria-pressed="false">1h</button>
       <button data-range="6h" aria-pressed="false">6h</button>
       <button data-range="all" aria-pressed="false">All</button>
     </div>
     <span id="hStatus"></span>
   </div>
 
-  <!-- the answers first: one plain question and a one-line answer each -->
-  <div id="hTiles">
-    <article class="tile">
-      <h3>How close was the countdown?</h3>
-      <div class="tval" id="tCountVal">&ndash;</div>
-      <div class="tdet" id="tCountDet"></div>
-    </article>
-    <article class="tile">
-      <h3>Did the lights ever run late?</h3>
-      <div class="tval" id="tDeadVal">&ndash;</div>
-      <div class="tdet" id="tDeadDet"></div>
-    </article>
-    <article class="tile">
-      <h3>Did the boards stay online?</h3>
-      <div class="tval" id="tOnlineVal">&ndash;</div>
-      <div class="tdet" id="tOnlineDet"></div>
-    </article>
-    <article class="tile">
-      <h3>How sure is the car?</h3>
-      <div class="tval" id="tLearnVal">&ndash;</div>
-      <div class="tdet" id="tLearnDet"></div>
-    </article>
-  </div>
+  <article class="card2" id="hCard">
+    <!-- four figures, like Engineering's Timing; the detail behind each is
+         one hover or focus away on its (i) -->
+    <div class="kv" id="hFigs">
+      <div><span id="fCount" class="k">&ndash;</span><span class="u">Countdown error, average
+        <span class="info" tabindex="0" aria-label="About countdown error">i<span class="pop" id="iCount"></span></span></span></div>
+      <div><span id="fMiss" class="k">&ndash;</span><span class="u">Missed deadlines
+        <span class="info" tabindex="0" aria-label="About missed deadlines">i<span class="pop" id="iMiss"></span></span></span></div>
+      <div><span id="fDrops" class="k">&ndash;</span><span class="u">Connection drops
+        <span class="info" tabindex="0" aria-label="About connection drops">i<span class="pop" id="iDrops"></span></span></span></div>
+      <div><span id="fConf" class="k">&ndash;</span><span class="u">Car's confidence
+        <span class="info" tabindex="0" aria-label="About the car's confidence">i<span class="pop" id="iConf"></span></span></span></div>
+    </div>
 
-  <!-- the proof: one chart per question, on one shared time axis -->
-  <div id="hStack" tabindex="0" aria-label="History charts over time. Use left and right arrows to read every chart at one moment.">
-    <div class="hrow">
+    <!-- one main chart, then a timeline of everything else on the same axis -->
+    <div id="hStack" tabindex="0" aria-label="History over time. Use left and right arrows to read every row at one moment.">
       <div class="hhead">
-        <h3>Countdown vs real green</h3>
-        <span class="how">Each dot is one time South turned green: above the line, green came earlier than the countdown said; below, later.</span>
-        <span class="key"><i class="kdot"></i>car's own guess (learned)</span>
-        <span class="key"><i class="kdot grey"></i>told by junction (broadcast)</span>
+        <h3>Countdown accuracy</h3>
+        <span class="key"><i class="kdot"></i>car's own guess</span>
+        <span class="key"><i class="kdot grey"></i>told by the junction</span>
       </div>
       <svg id="hPred" class="hplot tall"></svg>
-    </div>
+      <p class="cap">Each dot is one South green: above the line it came earlier than the countdown said, below it came later.</p>
 
-    <div class="hrow">
       <div class="hhead">
-        <h3>Missed deadlines</h3>
-        <span class="how">Bars count the 10 ms control loops that ran late each minute.</span>
-        <span class="key"><i class="kbar"></i>junction</span>
-        <span class="key"><i class="kbar grey"></i>car</span>
-        <span class="key"><i class="kwash"></i>stress test (load) on</span>
-      </div>
-      <svg id="hMiss" class="hplot short"></svg>
-    </div>
-
-    <div class="hrow">
-      <div class="hhead">
-        <h3>Connection</h3>
-        <span class="how">Blank means nothing reached the laptop.</span>
+        <h3>Timeline</h3>
+        <span class="info" tabindex="0" aria-label="About the timeline">i<span class="pop">
+          <b>Junction, Car:</b> each board's link to the laptop. Blank means nothing arrived.<br>
+          <b>Broadcast:</b> the junction sending its timing to the car over ESP-NOW.<br>
+          <b>Stress test:</b> the load task running on the junction.<br>
+          <b>Missed:</b> a minute where a 10 ms control loop ran late (over 11 ms).<br>
+          <b>Car sure:</b> the car's confidence, grey while it is told, blue for its own guess.</span></span>
         <span class="key"><i class="kbar"></i>online</span>
-        <span class="key"><i class="kbar amber"></i>WiFi only, no broker</span>
+        <span class="key"><i class="kbar amber"></i>WiFi only</span>
         <span class="key"><i class="kbar red"></i>offline</span>
-        <span class="key"><i class="kbar dim"></i>WiFi not set up</span>
+        <span class="key"><i class="kbar dim"></i>not set up</span>
       </div>
-      <svg id="hLinks" class="hplot lanes"></svg>
+      <svg id="hLanes" class="hplot lanes"></svg>
+      <svg id="hAxis" class="hplot axis"></svg>
+
+      <div id="hCross" hidden></div>
+      <div id="hTip" hidden></div>
     </div>
-
-    <div class="hrow">
-      <div class="hhead">
-        <h3>How sure the car is</h3>
-        <span class="how">Its confidence in the countdown. Grey while the junction tells it the answer; blue is its own learned guess.</span>
-      </div>
-      <svg id="hConf" class="hplot short"></svg>
-    </div>
-
-    <svg id="hAxis" class="hplot axis"></svg>
-
-    <div id="hCross" hidden></div>
-    <div id="hTip" hidden></div>
-  </div>
+  </article>
 </section>
 
 <div id="toast" hidden></div>

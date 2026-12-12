@@ -406,84 +406,112 @@ body[data-tab="history"]     #viewHistory     { display: block; }
 }
 
 /* one row of filters above everything they scope */
-#hBar { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
-.seg { display: flex; background: var(--surface); border: 1px solid var(--line); border-radius: 9px; padding: 2px; }
+#hBar { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
+.seg { display: flex; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-ctl); padding: 2px; }
 .seg button {
-  appearance: none; background: none; border: 0; border-radius: 7px;
-  color: var(--ink-3); font-family: inherit; font-size: 13px;
-  padding: 6px 12px; cursor: pointer;
+  appearance: none; background: none; border: 0; border-radius: 6px;
+  color: var(--ink-3); font-size: var(--t-sm);
+  height: 28px; padding: 0 12px; cursor: pointer;
+  transition: color 140ms var(--ease), background-color 140ms var(--ease);
 }
 .seg button:hover { color: var(--ink-2); }
-.seg button[aria-pressed="true"] { background: #22262b; color: var(--ink); }
-#hStatus { margin-left: auto; font-size: 13px; color: var(--ink-3); }
+.seg button[aria-pressed="true"] { background: var(--raised); color: var(--ink); }
+#hStatus { margin-left: auto; font-size: var(--t-sm); color: var(--ink-3); }
 
-#hStack {
-  position: relative;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  padding: 6px 0 4px;
-  outline: none;
+#hCard { gap: 0; }
+#hFigs { margin-bottom: 24px; }
+
+/* the (i): a quiet circled letter; its pop-up holds the detail a figure
+   or row would otherwise lose */
+.info {
+  position: relative; display: inline-flex; align-items: center; justify-content: center;
+  width: 16px; height: 16px; margin-left: 4px; vertical-align: 1px;
+  border: 1px solid var(--line-2); border-radius: 50%;
+  font-size: 11px; font-style: normal; line-height: 1; color: var(--ink-3);
+  cursor: help; outline: none;
+  transition: color 140ms var(--ease), border-color 140ms var(--ease);
 }
-#hStack:focus-visible { border-color: var(--accent); }
+.info:hover, .info:focus { color: var(--ink); border-color: var(--ink-3); }
+.info .pop {
+  position: absolute; top: calc(100% + 8px); left: -12px; z-index: 6;
+  width: max-content; max-width: 320px;
+  background: var(--raised); border: 1px solid var(--line-2); border-radius: 12px;
+  box-shadow: var(--shadow);
+  padding: 12px 16px; font-size: var(--t-sm); line-height: 1.5; color: var(--ink-2);
+  text-align: left; white-space: normal; cursor: auto;
+  opacity: 0; visibility: hidden; transform: translateY(-4px);
+  transition: opacity 140ms var(--ease), transform 140ms var(--ease), visibility 0s 140ms;
+}
+.info .pop b { font-weight: 500; color: var(--ink); }
+.info:hover .pop, .info:focus .pop {
+  opacity: 1; visibility: visible; transform: none;
+  transition: opacity 140ms var(--ease), transform 140ms var(--ease);
+}
+/* the last figure's pop-up opens leftwards so it stays on screen */
+#hFigs > div:last-child .pop { left: auto; right: -12px; }
+
+#hStack { position: relative; outline: none; border-radius: var(--r-ctl); }
+#hStack:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
 #viewHistory.loading .hplot,
-#viewHistory.loading .tile { opacity: .5; }
+#viewHistory.loading .kv { opacity: .5; }
 
-/* four answer tiles: question, answer, one line of evidence */
-#hTiles {
-  display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px;
-  margin-bottom: 14px;
-}
-.tile {
-  background: var(--surface); border: 1px solid var(--line);
-  border-radius: 14px; padding: 14px 16px 16px;
-}
-.tile h3 { margin: 0 0 10px; font-size: 13px; font-weight: 500; color: var(--ink-2); }
-.tval { font-size: 22px; font-weight: 600; line-height: 1.2; }
-.tdet { margin-top: 6px; font-size: 13px; color: var(--ink-3); }
-
-.hrow { padding: 10px 0 6px; border-bottom: 1px solid var(--line); }
 .hhead {
-  display: flex; flex-wrap: wrap; align-items: baseline;
-  column-gap: 14px; row-gap: 2px;
-  padding: 0 16px 6px 72px;
-  font-size: 13px;
+  display: flex; flex-wrap: wrap; align-items: center;
+  column-gap: 16px; row-gap: 4px;
+  padding-left: 84px; margin-bottom: 8px;
+  font-size: var(--t-sm);
 }
-.hhead h3 { margin: 0; font-size: 13px; font-weight: 600; color: var(--ink); white-space: nowrap; }
-/* how to read the chart, in one line */
-.how { color: var(--ink-3); }
-.hhead .key:first-of-type { margin-left: auto; }
+.hhead h3 { margin: 0; font-size: var(--t-sm); font-weight: 500; color: var(--ink); white-space: nowrap; }
+.hhead .info { margin-left: -8px; }
+.hhead h3 + .key, .hhead .info + .key { margin-left: auto; }
+/* how to read the chart: one muted line under it */
+.cap { margin: 8px 0 24px 84px; color: var(--ink-3); }
 
 /* legend keys mirror the marks: dot for dots, bar for bars */
-.key { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-3); white-space: nowrap; }
+.key { display: inline-flex; align-items: center; gap: 8px; color: var(--ink-3); white-space: nowrap; }
 .key i { display: inline-block; }
 .kdot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
 .kbar { width: 12px; height: 8px; border-radius: 2px; background: var(--accent); }
-.kwash { width: 12px; height: 8px; border-radius: 2px; background: rgba(154,160,168,.22); }
 .key .grey  { background: var(--ink-2); }
 .key .amber { background: var(--amber); }
 .key .red   { background: var(--red); }
 .key .dim   { background: var(--ink-3); }
 
-.hplot { display: block; width: 100%; height: 72px; }
-.hplot.tall  { height: 132px; }
-.hplot.lanes { height: 48px; }
-.hplot.short { height: 60px; }
-.hplot.axis  { height: 22px; }
+.hplot { display: block; width: 100%; }
+.hplot.tall  { height: 220px; }
+.hplot.lanes { height: 172px; }
+.hplot.axis  { height: 24px; }
 
 #hCross {
-  position: absolute; top: 6px; bottom: 26px; width: 1px;
+  position: absolute; top: 28px; bottom: 24px; width: 1px;
   background: var(--ink-3); pointer-events: none;
 }
 #hTip {
   position: absolute; top: 40px;
-  background: #22262b; border: 1px solid var(--line); border-radius: 10px;
-  padding: 9px 12px; font-size: 13px; pointer-events: none;
+  background: var(--raised); border: 1px solid var(--line-2); border-radius: 12px;
+  box-shadow: var(--shadow);
+  padding: 8px 12px; font-size: var(--t-sm); pointer-events: none;
   white-space: nowrap; z-index: 5;
 }
-#hTip div { display: flex; gap: 8px; align-items: baseline; line-height: 1.6; }
-#hTip b { font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
+/* the readout mirrors the page: same groups, same row names, same order,
+   and a swatch in each row's own mark */
+#hTip .when { color: var(--ink); font-weight: 500; margin-bottom: 4px; }
+#hTip .grp { padding-top: 8px; }
+#hTip .grp + .grp { margin-top: 8px; border-top: 1px solid var(--line); }
+#hTip .grp::before {
+  content: attr(data-title); display: block; margin-bottom: 4px;
+  font-size: var(--t-xs); color: var(--ink-3);
+}
+#hTip .r { display: flex; gap: 8px; align-items: center; line-height: 1.7; }
+#hTip .l { width: 76px; flex: none; color: var(--ink-3); }
+#hTip b { font-weight: 500; color: var(--ink); font-variant-numeric: tabular-nums; }
 #hTip span { color: var(--ink-3); }
+#hTip .sw { flex: none; display: inline-block; background: var(--c); }
+#hTip .sw.dot  { width: 8px; height: 8px; border-radius: 50%; margin: 0 2px; }
+#hTip .sw.bar  { width: 12px; height: 8px; border-radius: 2px; }
+#hTip .sw.line { width: 12px; height: 2px; border-radius: 1px; margin: 3px 0; }
+#hTip .sw.off  { background: none; box-shadow: inset 0 0 0 1px var(--ink-3); }
+#hTip .sw.line.off { box-shadow: none; background: var(--ink-3); opacity: .5; }
 
 /* --------------------------------------------------------------- toast --- */
 
@@ -498,7 +526,8 @@ body[data-tab="history"]     #viewHistory     { display: block; }
 /* ------------------------------------------------------------ narrower --- */
 
 @media (max-width: 1100px) {
-  #hTiles { grid-template-columns: 1fr 1fr; }
+  #hFigs { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 20px; }
+  #hFigs > div:nth-child(2n) .pop { left: auto; right: -12px; }
   .grid {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: none;
