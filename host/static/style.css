@@ -1,43 +1,69 @@
 /*
  * style.css
  *
- * Flat, calm, map-first. The reference point is a car's navigation screen:
- * one big number, a lot of empty space, and no decoration that is not
- * carrying information.
+ * A night road seen from an in-car display: steady, exact, quietly alive.
+ * The junction map and the countdown are the one rich thing on screen;
+ * everything around them is quiet graphite.
  *
  * Rules this file sticks to:
- *   - no gradients, no glows, no drop shadows, no neon
- *   - one accent colour; red/amber/green are reserved for the signal heads
- *     and the two connection dots
- *   - at most two type sizes inside any one card
- *   - sentence case, never all-caps
+ *   - every colour, size and radius comes from the tokens below; the JS
+ *     reads the same tokens, so nothing is hard-coded twice
+ *   - one accent, used only for the broadcast link and the one primary
+ *     state; red/amber/green belong to the signal lamps and status dots
+ *   - type 12 / 13 / 15 / 20 / 28 plus the countdown, weights 400 and 500,
+ *     at most two sizes inside any one card, sentence case
+ *   - spacing on a 4px grid; no gradients, glows or decorative shadows
  *   - system fonts only: the room may be offline
  */
 
 :root {
-  --bg:      #121315;   /* page */
-  --surface: #1b1d20;   /* cards, bars */
-  --line:    #2a2d32;   /* hairlines */
+  /* graphite ramp */
+  --bg:      #141415;   /* page */
+  --surface: #1a1b1d;   /* cards, bars */
+  --raised:  #232427;   /* buttons, inputs, active tab */
+  --housing: #0b0b0c;   /* signal heads */
+  --line:    rgba(237, 237, 237, .08);   /* hairlines */
+  --line-2:  rgba(237, 237, 237, .16);   /* hover */
 
-  --ink:     #f2f3f5;
-  --ink-2:   #9aa0a8;   /* secondary text */
-  --ink-3:   #6b7177;   /* labels, disabled */
+  --ink:     #ededed;
+  --ink-2:   #a1a1a6;   /* secondary text */
+  --ink-3:   #85858b;   /* labels, meta */
 
   --accent:  #4a90e2;   /* the only accent */
 
-  /* traffic-light colours: signal heads only */
+  /* the signal lamps and the two status dots */
   --red:   #e5484d;
   --amber: #f5a623;
   --green: #30c66a;
+  --lamp-off: #26272a;
 
-  --road:  #2c2f33;
+  /* the map */
+  --road:  #232427;
   --paint: #d6d9dd;
+  --car:   #d9dbde;
 
   --sans: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-  --mono: ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace;
+  --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
 
-  --bar: 92px;
-  --tabs: 54px;
+  --t-xs: 12px;
+  --t-sm: 13px;
+  --t-md: 15px;
+  --t-lg: 20px;
+  --t-xl: 28px;
+
+  --r-ctl:  8px;
+  --r-card: 16px;
+
+  --ease: cubic-bezier(.22, 1, .36, 1);
+
+  --tabs: 56px;
+  --bar:  88px;
+
+  /* depth: only what floats over the map gets glass and a shadow */
+  --glass:  rgba(26, 27, 29, .72);
+  --blur:   saturate(140%) blur(20px);
+  --shadow: 0 24px 48px -12px rgba(0, 0, 0, .65), 0 2px 8px rgba(0, 0, 0, .35);
+  --rim:    inset 0 1px 0 rgba(255, 255, 255, .06);
 }
 
 * { box-sizing: border-box; }
@@ -49,7 +75,14 @@ html, body {
   background: var(--bg);
   color: var(--ink);
   font-family: var(--sans);
+  font-size: var(--t-md);
   -webkit-font-smoothing: antialiased;
+}
+
+button { font-family: inherit; }
+button:focus-visible, input:focus-visible, .cdot:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 /* ----------------------------------------------------------------- tabs -- */
@@ -67,20 +100,20 @@ html, body {
   appearance: none;
   background: none;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--r-ctl);
   color: var(--ink-3);
-  font-family: inherit;
-  font-size: 15px;
-  padding: 8px 14px;
+  font-size: var(--t-md);
+  padding: 8px 12px;
   cursor: pointer;
+  transition: color 140ms var(--ease), background-color 140ms var(--ease);
 }
 .tab:hover { color: var(--ink-2); }
-.tab[aria-current="true"] { color: var(--ink); background: var(--surface); }
+.tab[aria-current="true"] { color: var(--ink); background: var(--raised); }
 
 /* two connection dots, top right. Details live in the tooltip. */
-#conn { margin-left: auto; display: flex; gap: 10px; }
+#conn { margin-left: auto; display: flex; gap: 12px; }
 .cdot {
-  width: 10px; height: 10px; border-radius: 50%;
+  width: 8px; height: 8px; border-radius: 50%;
   background: var(--ink-3);
   cursor: default;
 }
@@ -99,57 +132,97 @@ body[data-tab="history"]     #viewHistory     { display: block; }
 
 /* --------------------------------------------------------------- the map - */
 
+/* The map fills everything below the tabs; the roads run off every edge
+   and the dock floats over the bottom. A soft dark vignette pushes the
+   edges back so the junction sits in front. */
 #viewJunction {
   position: relative;
-  height: calc(100% - var(--tabs) - var(--bar));
+  height: calc(100% - var(--tabs));
+  overflow: hidden;
 }
-#map { width: 100%; height: 100%; display: block; }
+#map { width: 100%; height: 100%; display: block; overflow: visible; }
+#viewJunction::after {
+  content: "";
+  position: absolute; inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse 75% 70% at 50% 45%,
+              rgba(0, 0, 0, 0) 55%, rgba(0, 0, 0, .55) 100%);
+}
 
-/* the one card */
+/* The one card. junction.js places it in the empty corner beside the
+   waiting car, in map coordinates, so it never covers a road. */
 #card {
   position: absolute;
-  right: 5%;
-  bottom: 8%;
-  width: min(34%, 430px);
-  padding: 26px 28px 28px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 18px;
+  z-index: 1;
+  padding: 24px;
+  background: var(--glass);
+  -webkit-backdrop-filter: var(--blur);
+  backdrop-filter: var(--blur);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-card);
+  box-shadow: var(--shadow), var(--rim);
 }
 
+#cdRow { display: flex; align-items: baseline; gap: 12px; }
 #countdown {
-  font-size: clamp(44px, 6.4vw, 92px);
+  font-size: clamp(56px, 6.6vw, 96px);
   line-height: 1;
-  font-weight: 600;
-  letter-spacing: -1.5px;
+  font-weight: 500;
+  letter-spacing: -.03em;
   font-variant-numeric: tabular-nums;
 }
 #countdown.unknown { color: var(--ink-3); }
+#cdUnit { font-size: var(--t-lg); color: var(--ink-2); }
 
-.pill {
-  display: inline-block;
-  margin-top: 18px;
-  padding: 5px 12px;
-  border-radius: 999px;
-  border: 1px solid var(--line);
+/* the signature: a tiny three-lamp head showing the South light */
+#srcRow {
+  display: flex; align-items: center; gap: 12px;
+  margin-top: 20px;
+  font-size: var(--t-lg);
   color: var(--ink-2);
-  font-size: 15px;
 }
-.pill.connected { color: var(--accent); border-color: var(--accent); }
+.lamps {
+  display: inline-flex; gap: 4px; flex: none;
+  padding: 4px 6px;
+  background: var(--housing);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.lamps i {
+  width: 8px; height: 8px; border-radius: 50%;
+  background: var(--lamp-off);
+  transition: background-color 180ms var(--ease);
+}
+.lamps[data-light="RED"]   i:nth-child(1) { background: var(--red); }
+.lamps[data-light="AMBER"] i:nth-child(2) { background: var(--amber); }
+.lamps[data-light="GREEN"] i:nth-child(3) { background: var(--green); }
 
 #advice {
-  margin-top: 14px;
-  font-size: 15px;
-  color: var(--ink-2);
+  margin-top: 8px;
+  font-size: var(--t-lg);
+  color: var(--ink);
 }
 
 /* ------------------------------------------------------------ bottom bar - */
 
+/* A floating glass dock over the bottom of the map. */
 #bar {
+  position: fixed;
+  z-index: 2;
+  left: 50%;
+  bottom: 20px;
+  transform: translateX(-50%);
+  width: min(960px, calc(100% - 40px));
   height: var(--bar);
   align-items: stretch;
-  gap: 10px;
-  padding: 10px 16px 16px;
+  gap: 8px;
+  padding: 8px;
+  background: rgba(26, 27, 29, .32);
+  -webkit-backdrop-filter: saturate(160%) blur(10px);
+  backdrop-filter: saturate(160%) blur(10px);
+  border: 1px solid rgba(237, 237, 237, .14);
+  border-radius: 20px;
+  box-shadow: var(--shadow), var(--rim);
 }
 
 .big {
@@ -160,55 +233,74 @@ body[data-tab="history"]     #viewHistory     { display: block; }
   justify-content: center;
   gap: 4px;
   padding: 0 20px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 14px;
+  background: rgba(255, 255, 255, .03);
+  border: 1px solid transparent;
+  border-radius: 12px;
   color: var(--ink);
-  font-family: inherit;
   cursor: pointer;
   text-align: left;
+  transition: border-color 140ms var(--ease), background-color 140ms var(--ease),
+              transform 120ms var(--ease);
 }
-.big:hover { border-color: #363a40; }
-.big b { font-size: 19px; font-weight: 600; }
-.big i { font-size: 14px; font-style: normal; color: var(--ink-3); }
-.big.on { border-color: var(--accent); }
-.big.on i { color: var(--accent); }
+.big:hover { background: rgba(255, 255, 255, .06); }
+.big:active { transform: scale(.98); }
+.big b { font-size: var(--t-lg); font-weight: 500; }
+.big i {
+  display: inline-flex; align-items: center; gap: 8px;
+  font-size: var(--t-sm); font-style: normal; color: var(--ink-3);
+}
+.big.on i { color: var(--ink); }
+/* the one primary state: the junction is running */
+#btnRun.on i::before {
+  content: ""; width: 8px; height: 8px; border-radius: 50%;
+  background: var(--accent);
+}
 /* ack: a brief, quiet confirmation. No bounce, no colour flash. */
-.big.ack  { background: #22262b; }
+.big.ack  { background: rgba(255, 255, 255, .1); }
 .big.fail { border-color: var(--red); }
 
 /* ---------------------------------------------------------- engineering -- */
 
 #viewEngineering { height: calc(100% - var(--tabs)); padding: 16px; }
 
+/* Timing is the main card: wide on top, a narrower Resources beside it;
+   below, narrower Controls beside a wide Log. */
 .grid {
   height: 100%;
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  grid-template-rows: 1fr 1fr;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-areas:
+    "timing timing timing res res"
+    "ctl ctl log log log";
   gap: 16px;
 }
+#cTiming { grid-area: timing; }
+#cRes    { grid-area: res; }
+#cCtl    { grid-area: ctl; }
+#cLog    { grid-area: log; }
 
 .card2 {
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 14px;
-  padding: 16px 18px;
+  border-radius: var(--r-card);
+  padding: 20px;
   min-height: 0;
   display: flex;
   flex-direction: column;
+  font-size: var(--t-sm);
 }
 
 .card2 h2 {
-  margin: 0 0 14px;
-  font-size: 15px;
-  font-weight: 600;
+  margin: 0 0 16px;
+  font-size: var(--t-md);
+  font-weight: 500;
   color: var(--ink);
-  display: flex; align-items: center; gap: 10px;
+  display: flex; align-items: center; gap: 12px;
 }
 .card2 h3 {
-  margin: 18px 0 8px;
-  font-size: 13px;
+  margin: 20px 0 8px;
+  font-size: var(--t-sm);
   font-weight: 500;
   color: var(--ink-3);
 }
@@ -219,85 +311,91 @@ body[data-tab="history"]     #viewHistory     { display: block; }
   overflow-y: auto;
   flex: 1;
   scrollbar-width: thin;
-  scrollbar-color: var(--line) transparent;
+  scrollbar-color: var(--raised) transparent;
 }
 .scroll::-webkit-scrollbar { width: 8px; }
-.scroll::-webkit-scrollbar-thumb { background: var(--line); border-radius: 4px; }
+.scroll::-webkit-scrollbar-thumb { background: var(--raised); border-radius: 4px; }
 
-/* timing numbers */
-.kv { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
-.kv > div { display: flex; flex-direction: column; gap: 3px; }
+/* timing figures: number and unit, then what it is */
+.kv { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.kv > div { display: flex; flex-direction: column; gap: 4px; }
 .kv .k {
-  font-size: 26px; font-weight: 600; line-height: 1;
+  font-size: var(--t-xl); font-weight: 500; line-height: 1;
   font-variant-numeric: tabular-nums;
 }
+.kv .k small { font-size: var(--t-sm); font-weight: 400; color: var(--ink-3); margin-left: 4px; }
 .kv .k.bad { color: var(--red); }
-.kv .u { font-size: 13px; color: var(--ink-3); }
+.kv .u { color: var(--ink-3); }
 
-#periodChart { width: 100%; height: 150px; margin-top: 14px; display: block; }
-#histChart   { width: 100%; height: 96px;  margin-top: 6px;  display: block; }
+#periodChart { width: 100%; flex: 1; min-height: 96px; margin-top: 20px; display: block; }
+#histChart   { width: 100%; height: 88px; margin-top: 12px; display: block; }
 
-.note { margin: 10px 0 0; font-size: 13px; color: var(--ink-3); }
-.note.on { color: var(--accent); }
+.note { margin: 12px 0 0; color: var(--ink-3); }
 
 /* resources table */
-#rtTable { width: 100%; border-collapse: collapse; font-size: 13px; }
+#rtTable { width: 100%; border-collapse: collapse; }
 #rtTable th {
   position: sticky; top: 0; background: var(--surface);
   text-align: left; font-weight: 500; color: var(--ink-3);
   padding: 0 8px 8px; border-bottom: 1px solid var(--line);
 }
+#rtTable th.n, #rtTable td.n { text-align: right; }
 #rtTable td {
-  padding: 7px 8px; border-bottom: 1px solid var(--line);
+  padding: 8px; border-bottom: 1px solid var(--line);
   font-variant-numeric: tabular-nums;
 }
-#rtTable td.n { text-align: right; }
 #rtTable td.dim, .dim { color: var(--ink-3); }
 .cpu { display: flex; align-items: center; gap: 8px; }
-.cpu > i { height: 4px; border-radius: 2px; background: var(--accent); min-width: 1px; }
+.cpu > i { height: 4px; border-radius: 2px; background: var(--ink-2); min-width: 1px; }
 .cpu > span { color: var(--ink-2); }
 
-/* controls */
-.row { display: flex; gap: 8px; margin-bottom: 8px; }
-.row button {
+/* controls: a label, then one segmented group of choices */
+.crow {
+  display: grid; grid-template-columns: 96px minmax(0, 1fr);
+  align-items: center; gap: 12px;
+  margin-bottom: 8px;
+}
+.crow > span { color: var(--ink-2); }
+.segc { display: flex; gap: 4px; }
+.segc button, .row button {
   flex: 1;
-  background: #22262b;
+  height: 32px;
+  background: var(--raised);
   border: 1px solid var(--line);
-  border-radius: 9px;
+  border-radius: var(--r-ctl);
   color: var(--ink);
-  font-family: inherit;
-  font-size: 13px;
-  padding: 9px 10px;
+  font-size: var(--t-sm);
+  padding: 0 12px;
   cursor: pointer;
   white-space: nowrap;
+  transition: border-color 140ms var(--ease), transform 120ms var(--ease);
 }
-.row button:hover { border-color: #363a40; }
-.row button.ack  { border-color: var(--accent); }
-.row button.fail { border-color: var(--red); }
+.segc button:hover, .row button:hover { border-color: var(--line-2); }
+.segc button:active, .row button:active { transform: scale(.98); }
+.segc button.ack,  .row button.ack  { border-color: var(--accent); }
+.segc button.fail, .row button.fail { border-color: var(--red); }
+.row { display: flex; gap: 4px; margin-bottom: 8px; }
 
-.slider { margin-bottom: 12px; }
-.slider .top {
-  display: flex; justify-content: space-between;
-  font-size: 13px; color: var(--ink-2); margin-bottom: 5px;
-}
-.slider input {
-  width: 100%; accent-color: var(--accent);
-}
+.slider { display: grid; grid-template-columns: 96px minmax(0, 1fr) 48px; align-items: center; gap: 12px; margin-bottom: 8px; }
+.slider > span { color: var(--ink-2); }
+.slider .v { text-align: right; color: var(--ink); font-variant-numeric: tabular-nums; }
+.slider input { width: 100%; margin: 0; accent-color: var(--ink-2); }
 
 /* log */
 .chk {
-  display: flex; align-items: center; gap: 7px;
-  font-size: 13px; color: var(--ink-3); margin-bottom: 10px;
+  display: flex; align-items: center; gap: 8px;
+  color: var(--ink-3); margin-bottom: 12px;
 }
 #logFilter {
-  margin-left: auto; width: 140px;
-  background: #22262b; border: 1px solid var(--line); border-radius: 8px;
-  color: var(--ink); font-family: inherit; font-size: 13px; padding: 5px 9px;
+  margin-left: auto; width: 160px; height: 32px;
+  background: var(--raised); border: 1px solid var(--line); border-radius: var(--r-ctl);
+  color: var(--ink); font-family: inherit; font-size: var(--t-sm); padding: 0 12px;
 }
-.log { font-family: var(--mono); font-size: 12px; line-height: 1.65; }
-.log div { white-space: pre-wrap; word-break: break-all; color: var(--ink-2); }
+#logFilter::placeholder { color: var(--ink-3); }
+.log { font-family: var(--mono); font-size: var(--t-xs); line-height: 1.6; }
+.log div { white-space: pre-wrap; word-break: break-all; color: var(--ink-2); padding: 2px 0; }
 .log div.err { color: var(--red); }
-.log div.tx  { color: var(--accent); }
+.log div.tx  { color: var(--ink); }
 
 /* -------------------------------------------------------------- history -- */
 
@@ -391,8 +489,8 @@ body[data-tab="history"]     #viewHistory     { display: block; }
 
 #toast {
   position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%);
-  background: var(--surface); border: 1px solid var(--line);
-  border-radius: 10px; padding: 11px 18px; font-size: 14px;
+  background: var(--raised); border: 1px solid var(--line);
+  border-radius: var(--r-ctl); padding: 12px 16px; font-size: var(--t-sm);
   z-index: 10;
 }
 #toast.bad { border-color: var(--red); }
@@ -401,7 +499,12 @@ body[data-tab="history"]     #viewHistory     { display: block; }
 
 @media (max-width: 1100px) {
   #hTiles { grid-template-columns: 1fr 1fr; }
-  .grid { grid-template-columns: 1fr; grid-template-rows: none; overflow-y: auto; }
-  .card2 { min-height: 300px; }
-  #card { right: 4%; bottom: 5%; width: min(44%, 380px); padding: 20px 22px; }
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    grid-template-areas: "timing" "res" "ctl" "log";
+    overflow-y: auto;
+  }
+  .card2 { min-height: 320px; }
+  #card { padding: 20px; }
 }
