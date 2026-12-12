@@ -16,6 +16,29 @@
   const chart = new PeriodChart($('periodChart'), { deadlineUs: 11000 });
   const hist = new Histogram($('histChart'));
 
+  // The card sits in the map corner below the east road and is placed again
+  // whenever the window changes size; on a short window it moves up so it
+  // never sits under the floating dock.
+  function placeCard() {
+    if (document.body.dataset.tab !== 'junction') return;
+    const card = $('card');
+    view.anchorCard(card);
+    const dock = $('bar').getBoundingClientRect().top;
+    view.setFloor();
+    const room = dock - 16;
+    const r = card.getBoundingClientRect();
+    if (r.bottom > room) {
+      card.style.top = Math.max(16, parseFloat(card.style.top) - (r.bottom - room)) + 'px';
+    }
+  }
+  function refreshEngineering() {
+    if (document.body.dataset.tab !== 'engineering') return;
+    chart.refresh();
+    hist.refresh();
+  }
+  window.addEventListener('resize', function () { placeCard(); refreshEngineering(); });
+  placeCard();
+
   // Mirrors of the junction's own flags, so the bottom bar shows real state
   // rather than what we last asked for.
   const ui = { running: false, broadcast: true, load: false };
@@ -43,51 +66,83 @@
       }
       // History only polls the server while it is on screen.
       HistoryTab.setActive(this.dataset.tab === 'history');
+      placeCard();
+      refreshEngineering();
     });
   }
 
   // ------------------------------------------------------- the card -----
 
-  const DIST_M = 150;            // assumed distance to the stop line
+  // How long South's green has left, from the junction's own state message
+  // (sent on every change and every 500 ms). Null unless South is green.
+  let southState = null, southAt = 0;
+  function greenLeftMs() {
+    if (!southState) return null;
+    return Math.max(0, southState.remaining_ms - (performance.now() - southAt));
+  }
 
   function renderCard(p) {
     const eta = (p && p.eta_green_ms != null) ? p.eta_green_ms : null;
     const light = p ? p.light : null;
     const conf = p ? (p.conf || 0) : 0;
+    const left = (light === 'GREEN') ? greenLeftMs() : null;
 
+    // The number carries the card; its unit sits beside it, smaller.
     const big = $('countdown');
-    if (light === 'GREEN') {
+    const unit = $('cdUnit');
+    if (light === 'GREEN' && left !== null) {
+      // fills the pause while the car goes: the green counts down to red
+      const s = left / 1000;
+      big.textContent = s >= 10 ? s.toFixed(0) : s.toFixed(1);
+      unit.textContent = 's of green left';
+      big.classList.remove('unknown');
+    } else if (light === 'GREEN') {
       big.textContent = 'Green';
+      unit.textContent = '';
       big.classList.remove('unknown');
     } else if (eta === null) {
       big.textContent = '–';
+      unit.textContent = '';
       big.classList.add('unknown');
     } else {
       const s = eta / 1000;
-      big.textContent = (s >= 10 ? s.toFixed(0) : s.toFixed(1)) + 's to green';
+      big.textContent = s >= 10 ? s.toFixed(0) : s.toFixed(1);
+      unit.textContent = 's to green';
       big.classList.remove('unknown');
     }
 
-    const src = $('source');
-    const connected = (p && p.src === 'broadcast');
-    src.textContent = connected ? 'Connected' : 'Learned';
-    src.classList.toggle('connected', connected);
+    // The lamp glyph shows the South light the car is watching.
+    if (light) $('lamps').dataset.light = light;
+    else delete $('lamps').dataset.light;
 
-    $('advice').textContent = adviceFor(eta, light, conf);
+    const src = $('source');
+    if (!p) src.textContent = 'Waiting for the car';
+    else if (left !== null) src.textContent = 'Green time from the junction';
+    else if (p.src === 'broadcast') src.textContent = 'Told by the junction';
+    else if (conf > 0) src.textContent = 'Learned by the car';
+    else src.textContent = 'Car is learning';
+
+    const advice = adviceFor(eta, light, conf);
+    if ($('advice').textContent !== advice) {
+      $('advice').textContent = advice;
+      placeCard();               // a longer line can make the card taller
+    }
   }
 
   /*
-   * One line of advice. The distance is an assumption, stated here once
-   * rather than printed on the card: a real unit gets it from GPS and a map,
-   * which is the part we are standing in for.
+   * One line of advice: the speed that gets the car to the stop line just as
+   * South turns green. The distance is the car's on the map (junction.js):
+   * a real unit gets it from GPS and a map, which is the part we stand in for.
    */
   function adviceFor(eta, light, conf) {
     if (light === 'GREEN') return 'Go';
     if (eta === null || conf <= 0) return 'Learning the junction';
+    const d = view.distanceM();
+    if (d !== null && d < 1) return 'Wait at the line';
     if (eta < 1500) return 'Hold your speed';
 
-    const kmh = (DIST_M / (eta / 1000)) * 3.6;
-    if (kmh > 50) return 'Too far ahead, ease off';
+    const kmh = ((d === null ? 150 : d) / (eta / 1000)) * 3.6;
+    if (kmh > 50) return 'Green before you arrive, keep your speed';
     if (kmh < 20) return 'Expect to stop';
     return 'Ease to ' + Math.round(kmh) + ' km/h to arrive on green';
   }
@@ -97,15 +152,15 @@
   function renderBar() {
     const run = $('btnRun');
     run.querySelector('b').textContent = ui.running ? 'Stop' : 'Start';
-    run.querySelector('i').textContent = ui.running ? 'running' : 'stopped';
+    run.querySelector('i').textContent = ui.running ? 'Running' : 'Stopped';
     run.classList.toggle('on', ui.running);
 
     const bc = $('btnBroadcast');
-    bc.querySelector('i').textContent = ui.broadcast ? 'on' : 'off';
+    bc.querySelector('i').textContent = ui.broadcast ? 'On' : 'Off';
     bc.classList.toggle('on', ui.broadcast);
 
     const ld = $('btnLoad');
-    ld.querySelector('i').textContent = ui.load ? 'on' : 'off';
+    ld.querySelector('i').textContent = ui.load ? 'On' : 'Off';
     ld.classList.toggle('on', ui.load);
   }
 
@@ -130,9 +185,9 @@
     m.textContent = misses;
     m.classList.toggle('bad', misses > 0);
 
-    $('eAvg').textContent = ms(s.period_us && s.period_us.avg);
-    $('eMax').textContent = ms(s.period_us && s.period_us.max);
-    $('eExec').textContent = ms(s.exec_us && s.exec_us.max);
+    fig($('eAvg'), s.period_us && s.period_us.avg);
+    fig($('eMax'), s.period_us && s.period_us.max);
+    fig($('eExec'), s.exec_us && s.exec_us.max);
 
     const note = $('loadNote');
     note.textContent = s.load ? 'Load on' : 'Load off';
@@ -142,8 +197,14 @@
     hist.set(s.hist);
   }
 
-  function ms(v) {
-    return (typeof v === 'number') ? (v / 1000).toFixed(2) : '–';
+  // A figure in milliseconds with its unit beside it, smaller.
+  function fig(node, us) {
+    node.textContent = (typeof us === 'number') ? (us / 1000).toFixed(2) : '–';
+    if (typeof us === 'number') {
+      const u = document.createElement('small');
+      u.textContent = 'ms';
+      node.appendChild(u);
+    }
   }
 
   function renderRt(dev, msg) {
@@ -228,6 +289,9 @@
     if (dev === 'junction') {
       if (msg.t === 'state') {
         view.setState(msg);
+        const southGreen = msg.approach === 'S' && msg.light === 'GREEN' && msg.running !== false;
+        southState = southGreen ? msg : null;
+        southAt = performance.now();
         ui.running = (msg.running !== false);
         ui.broadcast = (msg.broadcast !== false);
         ui.load = !!msg.load;
@@ -327,6 +391,7 @@
   // ---------------------------------------------------------- sliders ---
 
   const APPROACHES = ['N', 'E', 'S', 'W'];
+  const NAMES = { N: 'North', E: 'East', S: 'South', W: 'West' };
   const sliders = [];
 
   (function () {
@@ -335,8 +400,9 @@
       const wrap = document.createElement('div');
       wrap.className = 'slider';
       wrap.innerHTML =
-        '<div class="top"><span>' + a + '</span><span class="v">5.0 s</span></div>' +
-        '<input type="range" min="2000" max="30000" step="500" value="5000">';
+        '<span>' + NAMES[a] + '</span>' +
+        '<input type="range" min="2000" max="30000" step="500" value="5000" aria-label="' + NAMES[a] + ' green time">' +
+        '<span class="v">5.0 s</span>';
       host.appendChild(wrap);
 
       const input = wrap.querySelector('input');

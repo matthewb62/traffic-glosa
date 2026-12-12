@@ -115,20 +115,39 @@ Three tabs, top-left.
 
 **Junction** (default) is the map and one number. The crossroads fills the
 screen, oriented like the boards on the desk: north up, east right, south
-down, west left. Four signal dots, one per approach, each placed where a
-driver on that approach would see it. Our car waits at the south stop line
-and pulls away when its light goes green. Arms not in the rotation are dimmed.
+down, west left. Four three-lamp signal heads, one per approach, each placed
+where a driver on that approach would see it, plus a two-lamp pedestrian head
+by the crossing. When someone presses the crossing button, "Crossing
+requested" appears beside it until the walk light turns green: the visible end
+of the button interrupt. Arms not in the rotation are dimmed.
 
-Beside the car, one card: the countdown to south green, a pill reading
-**Connected** or **Learned**, and one line of advice. Nothing else.
+Our car drives up the south road towards the stop line, drawn where a driver
+following the speed advice would be: at a steady 30 km/h it reaches the line
+just as south turns green, then pulls away. The next car noses in from the
+bottom edge, behind the buttons, as soon as the countdown starts, with its real distance beside it
+(e.g. 248 m), and drives up to the line. A real unit would get that distance from GPS and a map; the map is
+standing in for it. If the junction stretches a red (a pedestrian crossing),
+the car stops short and waits, like a real driver. While the car is still
+learning (no countdown yet) it waits stopped at the line.
 
-**The key demo moment:** with the junction broadcasting, a line runs from the
-junction to the car and the pill reads Connected. Press **Broadcast** and the
-line fades out, the pill flips to Learned &mdash; and the countdown barely
-moves, because the car has been learning the whole time it was being told the
-answer.
+In the corner below the east road, one card: the countdown to south green, a
+small lamp showing the south light with where the countdown comes from
+(**Told by the junction** or **Learned by the car**), and one line of advice:
+the speed that arrives on green ("Ease to 31 km/h to arrive on green"), or
+**Expect to stop**, **Hold your speed**, **Green before you arrive, keep your
+speed**, **Wait at the line** or **Go**. Nothing else. While south is green
+the number counts down the green instead ("4.2 s of green left", from the
+junction's own state message), and the next car starts as it turns red.
 
-Four buttons along the bottom: Start/Stop, Broadcast, Load, Reset car. Each
+**The key demo moment:** with the junction broadcasting, a blue line runs from
+the **Junction controller** box on the corner to the car, labelled
+"Broadcasting timing to the car", with dots travelling along it from the
+junction to the car. The card says Told by the junction. Press
+**Broadcast** and the line fades out, the card flips to Learned by the car
+&mdash; and the countdown barely moves, because the car has been learning the
+whole time it was being told the answer.
+
+Four buttons in a floating dock over the bottom of the map: Start/Stop, Broadcast, Load, Reset car. Each
 shows the junction's real state, not what was last asked for, and confirms
 quietly when the board acks.
 
@@ -136,28 +155,40 @@ Two dots top-right are the boards' connection: green is fine, red means no
 serial or no heartbeat for 3 s. Hover for the detail, including "WiFi not set
 up" when a board has no SSID in menuconfig.
 
-**Engineering** is four cards: Timing (period chart with the 11 ms deadline
-drawn, a log-scaled histogram and the miss count), Resources (the `rt` table),
-Controls (every command, including the green-time sliders) and Log (filterable,
-hiding heartbeats and the 5 Hz prediction stream unless you ask for them).
+**Engineering** is four cards. Timing is the wide one: missed deadlines and
+the average, longest period and longest control step in ms, then the period
+chart with the 11 ms deadline drawn and a log-scaled histogram. Beside it,
+Resources (the task table from **Task stats**, the `rt` command). Below,
+Controls (every command as labelled rows, including the green-time sliders)
+next to a wide Log (filterable, hiding heartbeats and the 5 Hz prediction
+stream unless you ask for them).
 
-**History** is what the server recorded over MQTT (`--mqtt`), as four rows on
-one shared time axis, so a WiFi drop lines up with anything else that happened
-at that moment:
+**History** is what the server recorded over MQTT (`--mqtt`), laid out like
+the Timing card. Four figures across the top, each with an (i) that explains
+it and gives the detail behind it on hover:
 
-- **Prediction error:** one dot per South green, how far off the car's
-  countdown was 10 s earlier (blue learned, grey broadcast).
-- **Deadline misses per minute** for each board, with minutes where `load`
-  was on shaded.
-- **WiFi and MQTT:** each board's link as spans: online, WiFi only, offline,
-  WiFi not set up, or empty where nothing arrived.
-- **Learning:** the car's confidence, and the cycle length it learned.
+- **Countdown error, average:** seconds off at each South green, split into
+  the car's own learned guess and what the junction broadcast.
+- **Missed deadlines:** 10 ms control loops that ran over 11 ms, with the
+  slowest loop and how long the stress test (load) was on.
+- **Connection drops:** times a board reported losing WiFi or the broker, and
+  the longest outage.
+- **Car's confidence:** how sure it is now and the cycle it learned, or "Told"
+  while the junction is broadcasting.
+
+Below them one main chart, **Countdown accuracy** (a dot per South green,
+"early" above the line, "late" below), and a **Timeline** on the same time
+axis: each board's link, broadcast, stress test, missed minutes and the car's
+confidence, so a WiFi drop lines up with anything else that happened then.
 
 Along the top: **Real / Simulation** picks `history-real.db` or
-`history-sim.db` (Real by default, never mixed), and 15m / 1h / 6h / All picks
-the range. Hover, or focus it and use the arrow keys, to read every row's value
-at one moment. It refreshes every 5 s while open, and works offline on saved
-history.
+`history-sim.db` (Real by default, never mixed), and **This run** (the
+default, fitted to the latest recording) / 15m / 1h / 6h / All picks the
+range. Hover, or focus the charts and use the arrow keys, to read every row's
+value at one moment: the readout lists the rows under their own names, in the
+same order, each with a swatch of its mark, and the crosshair puts a marker on
+every row so each line can be matched to its row. It refreshes every 5 s while open, and works offline on
+saved history.
 
 ### If it does not work
 
@@ -167,7 +198,7 @@ history.
 | `ModuleNotFoundError: fastapi` | `pip install -r host\requirements.txt` not run. |
 | Page loads, everything stays blank in `--demo` | A WebSocket problem. `websockets` must be installed &mdash; it is in `requirements.txt`, but uvicorn does not pull it in by itself. |
 | Buttons do nothing in `--replay` | Correct: a recording cannot respond. They come back acked `err:"replay"`. |
-| Car badge never says CONNECTED | Boards on different WiFi channels, or `broadcast off`. See the channel constraint above. |
+| Card never says "Told by the junction" | Boards on different WiFi channels, or `broadcast off`. See the channel constraint above. |
 
 ## How to flash and test
 

@@ -5,17 +5,35 @@
  * internet at runtime and the two shapes we want are a rolling line and a
  * bar. Flat: one accent colour, hairline grid, no fills under the lines.
  *
- * min, avg and max are the same colour at different weights. Using three
- * colours would spend the palette on something the legend already says.
+ * The average is the one line in the accent; min and max are quiet grey
+ * around it. Both charts are drawn at their real pixel size (viewBox =
+ * size), so labels never stretch, and redrawn when that size changes.
+ * Colours come from the CSS tokens.
  */
 
 (function (global) {
   'use strict';
 
   const NS = 'http://www.w3.org/2000/svg';
-  const ACCENT = '#4a90e2';
-  const LINE = '#2a2d32';
-  const INK3 = '#6b7177';
+  const css = getComputedStyle(document.documentElement);
+  const tok = function (name) { return css.getPropertyValue(name).trim(); };
+  const ACCENT = tok('--accent');
+  const LINE = tok('--line');
+  const INK2 = tok('--ink-2');
+  const INK3 = tok('--ink-3');
+  const FS = 13;
+
+  // Match an SVG's coordinate system to its size on screen. Returns true
+  // when the size changed, so the caller rebuilds. A hidden SVG has no size
+  // and keeps its old one.
+  function fit(obj) {
+    const r = obj.svg.getBoundingClientRect();
+    const w = Math.round(r.width), h = Math.round(r.height);
+    if (!w || !h || (w === obj.w && h === obj.h)) return false;
+    obj.w = w; obj.h = h;
+    obj.svg.setAttribute('viewBox', '0 0 ' + w + ' ' + h);
+    return true;
+  }
 
   function el(name, attrs, parent) {
     const n = document.createElementNS(NS, name);
@@ -32,7 +50,7 @@
     this.svg = svg;
     this.w = 420;
     this.h = 150;
-    this.pad = { l: 36, r: 8, t: 10, b: 18 };
+    this.pad = { l: 44, r: 8, t: 24, b: 8 };
     this.cap = (opts && opts.cap) || 120;
     this.deadlineUs = (opts && opts.deadlineUs) || 11000;
     this.series = { min: [], avg: [], max: [] };
@@ -55,20 +73,20 @@
     // The deadline. Neutral, not red: red belongs to the signal heads.
     this.deadline = el('line', {
       x1: this.pad.l, x2: this.w - this.pad.r,
-      stroke: '#8a9099', 'stroke-width': 1, 'stroke-dasharray': '5 4'
+      stroke: INK2, 'stroke-width': 1, 'stroke-dasharray': '5 4'
     }, svg);
     this.deadlineLbl = el('text', {
-      x: this.w - this.pad.r, 'text-anchor': 'end', fill: INK3, 'font-size': 10
+      x: this.w - this.pad.r, 'text-anchor': 'end', fill: INK3, 'font-size': FS
     }, svg);
     this.deadlineLbl.textContent = '11 ms deadline';
 
     this.paths = {
-      max: el('path', { fill: 'none', stroke: ACCENT, 'stroke-width': 1, opacity: '.45' }, svg),
-      min: el('path', { fill: 'none', stroke: ACCENT, 'stroke-width': 1, opacity: '.45' }, svg),
-      avg: el('path', { fill: 'none', stroke: ACCENT, 'stroke-width': 2 }, svg)
+      max: el('path', { fill: 'none', stroke: INK3, 'stroke-width': 1 }, svg),
+      min: el('path', { fill: 'none', stroke: INK3, 'stroke-width': 1 }, svg),
+      avg: el('path', { fill: 'none', stroke: ACCENT, 'stroke-width': 2, 'stroke-linejoin': 'round' }, svg)
     };
 
-    this.labels = el('g', { fill: INK3, 'font-size': 10 }, svg);
+    this.labels = el('g', { fill: INK3, 'font-size': FS }, svg);
   };
 
   PeriodChart.prototype.push = function (stats) {
@@ -84,6 +102,7 @@
   };
 
   PeriodChart.prototype.draw = function () {
+    if (fit(this)) this.build();
     const s = this.series;
     const n = s.avg.length;
     const iw = this.w - this.pad.l - this.pad.r;
@@ -113,7 +132,7 @@
     const dy = yOf(this.deadlineUs);
     this.deadline.setAttribute('y1', dy);
     this.deadline.setAttribute('y2', dy);
-    this.deadlineLbl.setAttribute('y', Math.max(this.pad.t + 8, dy - 4));
+    this.deadlineLbl.setAttribute('y', Math.max(FS + 2, dy - 6));
 
     ['min', 'avg', 'max'].forEach(function (k) {
       const a = s[k];
@@ -128,12 +147,12 @@
     for (let i = 0; i <= 3; i++) {
       const us = hi - (hi - lo) * i / 3;
       const t = el('text', {
-        x: this.pad.l - 6, y: this.pad.t + ih * i / 3 + 3, 'text-anchor': 'end'
+        x: this.pad.l - 8, y: this.pad.t + ih * i / 3 + 4, 'text-anchor': 'end'
       }, this.labels);
       t.textContent = (us / 1000).toFixed(1);
     }
-    const unit = el('text', { x: 0, y: this.h - 4 }, this.labels);
-    unit.textContent = 'ms';
+    const unit = el('text', { x: 0, y: FS }, this.labels);
+    unit.textContent = 'Period, ms';
   };
 
   // =====================================================================
@@ -147,7 +166,8 @@
     this.svg = svg;
     this.w = 420;
     this.h = 96;
-    this.pad = { l: 36, r: 8, t: 8, b: 18 };
+    this.pad = { l: 44, r: 8, t: 4, b: 20 };
+    this.last = null;
     this.build();
   }
 
@@ -161,12 +181,12 @@
     for (let i = 0; i < 8; i++) {
       const x = this.pad.l + i * bw;
       this.bars.push(el('rect', {
-        x: x + 2, width: bw - 4, y: this.h - this.pad.b, height: 0, rx: 2,
-        fill: ACCENT
+        x: x + 4, width: Math.max(2, bw - 8), y: this.h - this.pad.b, height: 0, rx: 2,
+        fill: i === 2 ? INK2 : INK3
       }, svg));
       const lab = el('text', {
-        x: x + bw / 2, y: this.h - 5, 'text-anchor': 'middle',
-        fill: INK3, 'font-size': 10
+        x: x + bw / 2, y: this.h - 4, 'text-anchor': 'middle',
+        fill: INK3, 'font-size': FS
       }, svg);
       lab.textContent = BUCKETS[i];
     }
@@ -178,7 +198,9 @@
   };
 
   Histogram.prototype.set = function (hist) {
+    if (fit(this)) this.build();
     if (!hist || !hist.length) return;
+    this.last = hist;
     // Log scale: the on-target bucket holds thousands and the outliers hold
     // single digits, so on a linear scale the interesting bars are invisible.
     const max = Math.max.apply(null, hist);
@@ -193,6 +215,10 @@
       this.bars[i].setAttribute('y', this.pad.t + ih - h);
     }
   };
+
+  // Redraw at the current size, e.g. when the Engineering tab is shown.
+  PeriodChart.prototype.refresh = function () { this.draw(); };
+  Histogram.prototype.refresh = function () { this.set(this.last); };
 
   global.PeriodChart = PeriodChart;
   global.Histogram = Histogram;

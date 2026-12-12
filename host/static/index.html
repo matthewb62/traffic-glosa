@@ -31,102 +31,103 @@
 <section id="viewJunction" class="view">
   <svg id="map" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid meet"></svg>
 
-  <!-- the one card: countdown, source, advice. Nothing else. -->
-  <div id="card">
-    <div id="countdown">&ndash;</div>
-    <div id="source" class="pill">learned</div>
+  <!-- the one card: countdown, where it comes from, one line of advice -->
+  <div id="card" hidden>
+    <div id="cdRow"><span id="countdown" class="unknown">&ndash;</span><span id="cdUnit"></span></div>
+    <div id="srcRow">
+      <span class="lamps" id="lamps" aria-hidden="true"><i></i><i></i><i></i></span>
+      <span id="source">Waiting for the car</span>
+    </div>
     <div id="advice">Waiting for the junction</div>
   </div>
 </section>
 
 <footer id="bar">
-  <button class="big" id="btnRun"       data-dev="junction"><b>Start</b><i>stopped</i></button>
-  <button class="big" id="btnBroadcast" data-dev="junction"><b>Broadcast</b><i>on</i></button>
-  <button class="big" id="btnLoad"      data-dev="junction"><b>Load</b><i>off</i></button>
-  <button class="big" id="btnReset"     data-dev="car"><b>Reset car</b><i>clear model</i></button>
+  <button class="big" id="btnRun"       data-dev="junction"><b>Start</b><i>Stopped</i></button>
+  <button class="big" id="btnBroadcast" data-dev="junction"><b>Broadcast</b><i>On</i></button>
+  <button class="big" id="btnLoad"      data-dev="junction"><b>Load</b><i>Off</i></button>
+  <button class="big" id="btnReset"     data-dev="car"><b>Reset car</b><i>Forget the learned cycle</i></button>
 </footer>
 
 <!-- =================== Engineering ==================== -->
 <section id="viewEngineering" class="view">
   <div class="grid">
 
-    <article class="card2">
+    <article class="card2" id="cTiming">
       <h2>Timing</h2>
       <div class="kv">
-        <div><span id="eMisses" class="k">0</span><span class="u">misses</span></div>
-        <div><span id="eAvg" class="k">&ndash;</span><span class="u">avg period</span></div>
-        <div><span id="eMax" class="k">&ndash;</span><span class="u">max period</span></div>
-        <div><span id="eExec" class="k">&ndash;</span><span class="u">max exec</span></div>
+        <div><span id="eMisses" class="k">0</span><span class="u">Missed deadlines</span></div>
+        <div><span id="eAvg" class="k">&ndash;</span><span class="u">Average period</span></div>
+        <div><span id="eMax" class="k">&ndash;</span><span class="u">Longest period</span></div>
+        <div><span id="eExec" class="k">&ndash;</span><span class="u">Longest control step</span></div>
       </div>
-      <svg id="periodChart" viewBox="0 0 420 150" preserveAspectRatio="none"></svg>
-      <svg id="histChart" viewBox="0 0 420 96" preserveAspectRatio="none"></svg>
+      <svg id="periodChart" aria-label="Control loop period over time"></svg>
+      <svg id="histChart" aria-label="How often each period length happened"></svg>
       <p class="note" id="loadNote">Load off</p>
     </article>
 
-    <article class="card2">
+    <article class="card2" id="cRes">
       <h2>Resources</h2>
       <div class="scroll">
         <table id="rtTable">
-          <thead><tr><th>Task</th><th>Pri</th><th>Core</th><th>CPU</th><th>Stack</th></tr></thead>
-          <tbody><tr><td colspan="5" class="dim">Request rt below</td></tr></tbody>
+          <thead><tr><th>Task</th><th class="n">Priority</th><th class="n">Core</th><th>CPU %</th><th class="n">Free stack</th></tr></thead>
+          <tbody><tr><td colspan="5" class="dim">No task stats yet. Press Task stats under Controls.</td></tr></tbody>
         </table>
       </div>
     </article>
 
-    <article class="card2">
+    <article class="card2" id="cCtl">
       <h2>Controls</h2>
       <div class="scroll">
         <h3>Junction</h3>
-        <div class="row">
+        <div class="crow"><span>Run</span><div class="segc">
           <button data-dev="junction" data-cmd="start">Start</button>
           <button data-dev="junction" data-cmd="stop">Stop</button>
-        </div>
-        <div class="row">
+        </div></div>
+        <div class="crow"><span>Mode</span><div class="segc">
           <button data-dev="junction" data-cmd="mode" data-args='{"mode":"normal"}'>Normal</button>
           <button data-dev="junction" data-cmd="mode" data-args='{"mode":"rush"}'>Rush</button>
-        </div>
-        <div class="row">
-          <button data-dev="junction" data-cmd="set_approaches" data-args='{"n":2}'>2 approaches</button>
+        </div></div>
+        <div class="crow"><span>Approaches</span><div class="segc">
+          <button data-dev="junction" data-cmd="set_approaches" data-args='{"n":2}'>2</button>
           <button data-dev="junction" data-cmd="set_approaches" data-args='{"n":3}'>3</button>
           <button data-dev="junction" data-cmd="set_approaches" data-args='{"n":4}'>4</button>
-        </div>
-        <div class="row">
-          <button data-dev="junction" data-cmd="broadcast" data-args='{"broadcast":"on"}'>Broadcast on</button>
-          <button data-dev="junction" data-cmd="broadcast" data-args='{"broadcast":"off"}'>off</button>
-        </div>
-        <div class="row">
-          <button data-dev="junction" data-cmd="load" data-args='{"load":"on"}'>Load on</button>
-          <button data-dev="junction" data-cmd="load" data-args='{"load":"off"}'>off</button>
-        </div>
+        </div></div>
+        <div class="crow"><span>Broadcast</span><div class="segc">
+          <button data-dev="junction" data-cmd="broadcast" data-args='{"broadcast":"on"}'>On</button>
+          <button data-dev="junction" data-cmd="broadcast" data-args='{"broadcast":"off"}'>Off</button>
+        </div></div>
+        <div class="crow"><span>Load</span><div class="segc">
+          <button data-dev="junction" data-cmd="load" data-args='{"load":"on"}'>On</button>
+          <button data-dev="junction" data-cmd="load" data-args='{"load":"off"}'>Off</button>
+        </div></div>
 
         <h3>Green time</h3>
         <div id="sliders"></div>
 
-        <h3>Diagnostics</h3>
+        <h3>Junction diagnostics</h3>
         <div class="row">
           <button data-dev="junction" data-cmd="lamp_test">Lamp test</button>
           <button data-dev="junction" data-cmd="pin_dump">Pin dump</button>
-        </div>
-        <div class="row">
           <button data-dev="junction" data-cmd="stats">Stats</button>
-          <button data-dev="junction" data-cmd="rt">rt</button>
+          <button data-dev="junction" data-cmd="rt">Task stats</button>
         </div>
 
         <h3>Car</h3>
-        <div class="row">
+        <div class="crow"><span>Run</span><div class="segc">
           <button data-dev="car" data-cmd="start">Start</button>
           <button data-dev="car" data-cmd="stop">Stop</button>
-          <button data-dev="car" data-cmd="reset_model">Reset model</button>
-        </div>
+        </div></div>
         <div class="row">
+          <button data-dev="car" data-cmd="reset_model">Reset model</button>
           <button data-dev="car" data-cmd="stats">Stats</button>
-          <button data-dev="car" data-cmd="rt">rt</button>
+          <button data-dev="car" data-cmd="rt">Task stats</button>
         </div>
       </div>
     </article>
 
-    <article class="card2">
-      <h2>Log <input id="logFilter" type="text" placeholder="filter" spellcheck="false"></h2>
+    <article class="card2" id="cLog">
+      <h2>Log <input id="logFilter" type="text" placeholder="Filter" spellcheck="false" aria-label="Filter the log"></h2>
       <label class="chk"><input type="checkbox" id="logShowAll"> Include heartbeats and predictions</label>
       <div id="logBody" class="scroll log"></div>
     </article>
@@ -142,62 +143,59 @@
       <button data-source="sim" aria-pressed="false">Simulation</button>
     </div>
     <div class="seg" id="hRange" role="group" aria-label="Time range">
+      <button data-range="start" aria-pressed="true">This run</button>
       <button data-range="15m" aria-pressed="false">15m</button>
-      <button data-range="1h" aria-pressed="true">1h</button>
+      <button data-range="1h" aria-pressed="false">1h</button>
       <button data-range="6h" aria-pressed="false">6h</button>
       <button data-range="all" aria-pressed="false">All</button>
     </div>
     <span id="hStatus"></span>
   </div>
 
-  <div id="hStack" tabindex="0" aria-label="History charts. Use left and right arrows to read values over time.">
-    <div class="hrow">
+  <article class="card2" id="hCard">
+    <!-- four figures, like Engineering's Timing; the detail behind each is
+         one hover or focus away on its (i) -->
+    <div class="kv" id="hFigs">
+      <div><span id="fCount" class="k">&ndash;</span><span class="u">Countdown error, average
+        <span class="info" tabindex="0" aria-label="About countdown error">i<span class="pop" id="iCount"></span></span></span></div>
+      <div><span id="fMiss" class="k">&ndash;</span><span class="u">Missed deadlines
+        <span class="info" tabindex="0" aria-label="About missed deadlines">i<span class="pop" id="iMiss"></span></span></span></div>
+      <div><span id="fDrops" class="k">&ndash;</span><span class="u">Connection drops
+        <span class="info" tabindex="0" aria-label="About connection drops">i<span class="pop" id="iDrops"></span></span></span></div>
+      <div><span id="fConf" class="k">&ndash;</span><span class="u">Car's confidence
+        <span class="info" tabindex="0" aria-label="About the car's confidence">i<span class="pop" id="iConf"></span></span></span></div>
+    </div>
+
+    <!-- one main chart, then a timeline of everything else on the same axis -->
+    <div id="hStack" tabindex="0" aria-label="History over time. Use left and right arrows to read every row at one moment.">
       <div class="hhead">
-        <h3>Prediction error</h3>
-        <span class="key"><i class="kdot"></i>learned</span>
-        <span class="key"><i class="kdot grey"></i>broadcast</span>
-        <span class="hsum" id="hPredSum"></span>
+        <h3>Countdown accuracy</h3>
+        <span class="key"><i class="kdot"></i>car's own guess</span>
+        <span class="key"><i class="kdot grey"></i>told by the junction</span>
       </div>
       <svg id="hPred" class="hplot tall"></svg>
-    </div>
+      <p class="cap">Each dot is one South green: above the line it came earlier than the countdown said, below it came later.</p>
 
-    <div class="hrow">
       <div class="hhead">
-        <h3>Deadline misses per minute</h3>
-        <span class="key"><i class="kbar"></i>junction</span>
-        <span class="key"><i class="kbar grey"></i>car</span>
-        <span class="key"><i class="kwash"></i>load on</span>
-        <span class="hsum" id="hMissSum"></span>
-      </div>
-      <svg id="hMiss" class="hplot"></svg>
-    </div>
-
-    <div class="hrow">
-      <div class="hhead">
-        <h3>WiFi and MQTT</h3>
+        <h3>Timeline</h3>
+        <span class="info" tabindex="0" aria-label="About the timeline">i<span class="pop">
+          <b>Junction, Car:</b> each board's link to the laptop. Blank means nothing arrived.<br>
+          <b>Broadcast:</b> the junction sending its timing to the car over ESP-NOW.<br>
+          <b>Stress test:</b> the load task running on the junction.<br>
+          <b>Missed:</b> a minute where a 10 ms control loop ran late (over 11 ms).<br>
+          <b>Car sure:</b> the car's confidence, grey while it is told, blue for its own guess.</span></span>
         <span class="key"><i class="kbar"></i>online</span>
         <span class="key"><i class="kbar amber"></i>WiFi only</span>
         <span class="key"><i class="kbar red"></i>offline</span>
-        <span class="key"><i class="kbar dim"></i>WiFi not set up</span>
-        <span class="hsum" id="hLinksSum"></span>
+        <span class="key"><i class="kbar dim"></i>not set up</span>
       </div>
-      <svg id="hLinks" class="hplot lanes"></svg>
+      <svg id="hLanes" class="hplot lanes"></svg>
+      <svg id="hAxis" class="hplot axis"></svg>
+
+      <div id="hCross" hidden></div>
+      <div id="hTip" hidden></div>
     </div>
-
-    <div class="hrow">
-      <div class="hhead">
-        <h3>Learning</h3>
-        <span class="hsum" id="hLearnSum"></span>
-      </div>
-      <svg id="hConf" class="hplot short"></svg>
-      <svg id="hCycle" class="hplot short"></svg>
-    </div>
-
-    <svg id="hAxis" class="hplot axis"></svg>
-
-    <div id="hCross" hidden></div>
-    <div id="hTip" hidden></div>
-  </div>
+  </article>
 </section>
 
 <div id="toast" hidden></div>
