@@ -53,83 +53,81 @@
 <section id="viewEngineering" class="view">
   <div class="grid">
 
-    <article class="card2">
+    <article class="card2" id="cTiming">
       <h2>Timing</h2>
       <div class="kv">
-        <div><span id="eMisses" class="k">0</span><span class="u">misses</span></div>
-        <div><span id="eAvg" class="k">&ndash;</span><span class="u">avg period</span></div>
-        <div><span id="eMax" class="k">&ndash;</span><span class="u">max period</span></div>
-        <div><span id="eExec" class="k">&ndash;</span><span class="u">max exec</span></div>
+        <div><span id="eMisses" class="k">0</span><span class="u">Missed deadlines</span></div>
+        <div><span id="eAvg" class="k">&ndash;</span><span class="u">Average period</span></div>
+        <div><span id="eMax" class="k">&ndash;</span><span class="u">Longest period</span></div>
+        <div><span id="eExec" class="k">&ndash;</span><span class="u">Longest control step</span></div>
       </div>
-      <svg id="periodChart" viewBox="0 0 420 150" preserveAspectRatio="none"></svg>
-      <svg id="histChart" viewBox="0 0 420 96" preserveAspectRatio="none"></svg>
+      <svg id="periodChart" aria-label="Control loop period over time"></svg>
+      <svg id="histChart" aria-label="How often each period length happened"></svg>
       <p class="note" id="loadNote">Load off</p>
     </article>
 
-    <article class="card2">
+    <article class="card2" id="cRes">
       <h2>Resources</h2>
       <div class="scroll">
         <table id="rtTable">
-          <thead><tr><th>Task</th><th>Pri</th><th>Core</th><th>CPU</th><th>Stack</th></tr></thead>
-          <tbody><tr><td colspan="5" class="dim">Request rt below</td></tr></tbody>
+          <thead><tr><th>Task</th><th class="n">Priority</th><th class="n">Core</th><th>CPU %</th><th class="n">Free stack</th></tr></thead>
+          <tbody><tr><td colspan="5" class="dim">No task stats yet. Press Task stats under Controls.</td></tr></tbody>
         </table>
       </div>
     </article>
 
-    <article class="card2">
+    <article class="card2" id="cCtl">
       <h2>Controls</h2>
       <div class="scroll">
         <h3>Junction</h3>
-        <div class="row">
+        <div class="crow"><span>Run</span><div class="segc">
           <button data-dev="junction" data-cmd="start">Start</button>
           <button data-dev="junction" data-cmd="stop">Stop</button>
-        </div>
-        <div class="row">
+        </div></div>
+        <div class="crow"><span>Mode</span><div class="segc">
           <button data-dev="junction" data-cmd="mode" data-args='{"mode":"normal"}'>Normal</button>
           <button data-dev="junction" data-cmd="mode" data-args='{"mode":"rush"}'>Rush</button>
-        </div>
-        <div class="row">
-          <button data-dev="junction" data-cmd="set_approaches" data-args='{"n":2}'>2 approaches</button>
+        </div></div>
+        <div class="crow"><span>Approaches</span><div class="segc">
+          <button data-dev="junction" data-cmd="set_approaches" data-args='{"n":2}'>2</button>
           <button data-dev="junction" data-cmd="set_approaches" data-args='{"n":3}'>3</button>
           <button data-dev="junction" data-cmd="set_approaches" data-args='{"n":4}'>4</button>
-        </div>
-        <div class="row">
-          <button data-dev="junction" data-cmd="broadcast" data-args='{"broadcast":"on"}'>Broadcast on</button>
-          <button data-dev="junction" data-cmd="broadcast" data-args='{"broadcast":"off"}'>off</button>
-        </div>
-        <div class="row">
-          <button data-dev="junction" data-cmd="load" data-args='{"load":"on"}'>Load on</button>
-          <button data-dev="junction" data-cmd="load" data-args='{"load":"off"}'>off</button>
-        </div>
+        </div></div>
+        <div class="crow"><span>Broadcast</span><div class="segc">
+          <button data-dev="junction" data-cmd="broadcast" data-args='{"broadcast":"on"}'>On</button>
+          <button data-dev="junction" data-cmd="broadcast" data-args='{"broadcast":"off"}'>Off</button>
+        </div></div>
+        <div class="crow"><span>Load</span><div class="segc">
+          <button data-dev="junction" data-cmd="load" data-args='{"load":"on"}'>On</button>
+          <button data-dev="junction" data-cmd="load" data-args='{"load":"off"}'>Off</button>
+        </div></div>
 
         <h3>Green time</h3>
         <div id="sliders"></div>
 
-        <h3>Diagnostics</h3>
+        <h3>Junction diagnostics</h3>
         <div class="row">
           <button data-dev="junction" data-cmd="lamp_test">Lamp test</button>
           <button data-dev="junction" data-cmd="pin_dump">Pin dump</button>
-        </div>
-        <div class="row">
           <button data-dev="junction" data-cmd="stats">Stats</button>
-          <button data-dev="junction" data-cmd="rt">rt</button>
+          <button data-dev="junction" data-cmd="rt">Task stats</button>
         </div>
 
         <h3>Car</h3>
-        <div class="row">
+        <div class="crow"><span>Run</span><div class="segc">
           <button data-dev="car" data-cmd="start">Start</button>
           <button data-dev="car" data-cmd="stop">Stop</button>
-          <button data-dev="car" data-cmd="reset_model">Reset model</button>
-        </div>
+        </div></div>
         <div class="row">
+          <button data-dev="car" data-cmd="reset_model">Reset model</button>
           <button data-dev="car" data-cmd="stats">Stats</button>
-          <button data-dev="car" data-cmd="rt">rt</button>
+          <button data-dev="car" data-cmd="rt">Task stats</button>
         </div>
       </div>
     </article>
 
-    <article class="card2">
-      <h2>Log <input id="logFilter" type="text" placeholder="filter" spellcheck="false"></h2>
+    <article class="card2" id="cLog">
+      <h2>Log <input id="logFilter" type="text" placeholder="Filter" spellcheck="false" aria-label="Filter the log"></h2>
       <label class="chk"><input type="checkbox" id="logShowAll"> Include heartbeats and predictions</label>
       <div id="logBody" class="scroll log"></div>
     </article>

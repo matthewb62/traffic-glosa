@@ -31,7 +31,12 @@
       card.style.top = Math.max(16, parseFloat(card.style.top) - (r.bottom - room)) + 'px';
     }
   }
-  window.addEventListener('resize', placeCard);
+  function refreshEngineering() {
+    if (document.body.dataset.tab !== 'engineering') return;
+    chart.refresh();
+    hist.refresh();
+  }
+  window.addEventListener('resize', function () { placeCard(); refreshEngineering(); });
   placeCard();
 
   // Mirrors of the junction's own flags, so the bottom bar shows real state
@@ -62,6 +67,7 @@
       // History only polls the server while it is on screen.
       HistoryTab.setActive(this.dataset.tab === 'history');
       placeCard();
+      refreshEngineering();
     });
   }
 
@@ -179,9 +185,9 @@
     m.textContent = misses;
     m.classList.toggle('bad', misses > 0);
 
-    $('eAvg').textContent = ms(s.period_us && s.period_us.avg);
-    $('eMax').textContent = ms(s.period_us && s.period_us.max);
-    $('eExec').textContent = ms(s.exec_us && s.exec_us.max);
+    fig($('eAvg'), s.period_us && s.period_us.avg);
+    fig($('eMax'), s.period_us && s.period_us.max);
+    fig($('eExec'), s.exec_us && s.exec_us.max);
 
     const note = $('loadNote');
     note.textContent = s.load ? 'Load on' : 'Load off';
@@ -191,8 +197,14 @@
     hist.set(s.hist);
   }
 
-  function ms(v) {
-    return (typeof v === 'number') ? (v / 1000).toFixed(2) : '–';
+  // A figure in milliseconds with its unit beside it, smaller.
+  function fig(node, us) {
+    node.textContent = (typeof us === 'number') ? (us / 1000).toFixed(2) : '–';
+    if (typeof us === 'number') {
+      const u = document.createElement('small');
+      u.textContent = 'ms';
+      node.appendChild(u);
+    }
   }
 
   function renderRt(dev, msg) {
@@ -379,6 +391,7 @@
   // ---------------------------------------------------------- sliders ---
 
   const APPROACHES = ['N', 'E', 'S', 'W'];
+  const NAMES = { N: 'North', E: 'East', S: 'South', W: 'West' };
   const sliders = [];
 
   (function () {
@@ -387,8 +400,9 @@
       const wrap = document.createElement('div');
       wrap.className = 'slider';
       wrap.innerHTML =
-        '<div class="top"><span>' + a + '</span><span class="v">5.0 s</span></div>' +
-        '<input type="range" min="2000" max="30000" step="500" value="5000">';
+        '<span>' + NAMES[a] + '</span>' +
+        '<input type="range" min="2000" max="30000" step="500" value="5000" aria-label="' + NAMES[a] + ' green time">' +
+        '<span class="v">5.0 s</span>';
       host.appendChild(wrap);
 
       const input = wrap.querySelector('input');
