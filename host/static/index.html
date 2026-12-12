@@ -31,19 +31,22 @@
 <section id="viewJunction" class="view">
   <svg id="map" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid meet"></svg>
 
-  <!-- the one card: countdown, source, advice. Nothing else. -->
-  <div id="card">
-    <div id="countdown">&ndash;</div>
-    <div id="source" class="pill">learned</div>
+  <!-- the one card: countdown, where it comes from, one line of advice -->
+  <div id="card" hidden>
+    <div id="cdRow"><span id="countdown" class="unknown">&ndash;</span><span id="cdUnit"></span></div>
+    <div id="srcRow">
+      <span class="lamps" id="lamps" aria-hidden="true"><i></i><i></i><i></i></span>
+      <span id="source">Waiting for the car</span>
+    </div>
     <div id="advice">Waiting for the junction</div>
   </div>
 </section>
 
 <footer id="bar">
-  <button class="big" id="btnRun"       data-dev="junction"><b>Start</b><i>stopped</i></button>
-  <button class="big" id="btnBroadcast" data-dev="junction"><b>Broadcast</b><i>on</i></button>
-  <button class="big" id="btnLoad"      data-dev="junction"><b>Load</b><i>off</i></button>
-  <button class="big" id="btnReset"     data-dev="car"><b>Reset car</b><i>clear model</i></button>
+  <button class="big" id="btnRun"       data-dev="junction"><b>Start</b><i>Stopped</i></button>
+  <button class="big" id="btnBroadcast" data-dev="junction"><b>Broadcast</b><i>On</i></button>
+  <button class="big" id="btnLoad"      data-dev="junction"><b>Load</b><i>Off</i></button>
+  <button class="big" id="btnReset"     data-dev="car"><b>Reset car</b><i>Forget the learned cycle</i></button>
 </footer>
 
 <!-- =================== Engineering ==================== -->
