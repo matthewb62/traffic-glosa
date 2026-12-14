@@ -29,8 +29,11 @@
 #define CFG_LDR_HYSTERESIS_PCT   10u   /* of the min..max span */
 /* Until a channel has seen at least this much spread we do not trust it --
  * a covered sensor, or an approach whose lamp never lights, would otherwise
- * produce a threshold in the middle of pure noise. */
-#define CFG_LDR_MIN_SPAN        200u   /* raw ADC counts */
+ * produce a threshold in the middle of pure noise.
+ * 100, not 200: on the bench the green LDR's dark reading is a flat 0 under its
+ * tube but its lit peak is only ~200, and with the span decaying ~70 counts
+ * over one red phase a bar of 200 was cleared only for an instant per green. */
+#define CFG_LDR_MIN_SPAN        100u   /* raw ADC counts */
 /* Ignore any level change shorter than this. GL5528 LDRs settle in tens of
  * milliseconds and mains lighting flickers at 100 Hz; 50 ms rejects both. */
 #define CFG_LDR_DEBOUNCE_MS      50u
