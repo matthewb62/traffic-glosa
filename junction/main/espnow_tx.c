@@ -33,6 +33,7 @@
 #include "freertos/queue.h"
 #include "freertos/task.h"
 
+#include "esp_idf_version.h"
 #include "esp_log.h"
 #include "esp_now.h"
 #include "esp_wifi.h"
@@ -88,7 +89,13 @@ void espnow_tx_publish(const espnow_phase_t *phase, bool enabled)
  * Runs on the WiFi task. Counts only -- no logging, because at 5 Hz a failing
  * link would otherwise flood the serial port that the protocol shares.
  */
+#if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(5, 5, 0)
 static void on_sent(const esp_now_send_info_t *info, esp_now_send_status_t status)
+#else
+/* IDF before 5.5 passes the peer MAC instead of a send-info struct. We use
+ * neither, so this only keeps the file building on an older IDF install. */
+static void on_sent(const uint8_t *info, esp_now_send_status_t status)
+#endif
 {
     (void)info;
     if (status == ESP_NOW_SEND_SUCCESS) {
