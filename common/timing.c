@@ -11,11 +11,20 @@
  * inside a 10 ms hard deadline and must not be the reason one is missed.
  *
  * Reading the counters from another task is done without a lock on purpose.
- * The fields are 32-bit aligned words written only by the control loop, so
- * the worst a concurrent read can do is mix two adjacent samples into one
- * reporting-only message. Taking a mutex here would mean the control loop
+ * The timing fields are 32-bit aligned words written only by the control
+ * loop, so the worst a concurrent read can do is mix two adjacent samples into
+ * one reporting-only message. Taking a mutex here would mean the control loop
  * could be made to wait on the stats task, which is precisely the priority
  * inversion the whole design is arranged to avoid.
+ *
+ * The one exception is `drops`. timing_note_drop() is called by every task
+ * that writes status_q with timeout 0 -- the control loop, but also predict
+ * (car) and rtstats (both boards, core 0). So `drops` has several writers, and
+ * `drops++` is a read-modify-write that two tasks can interleave, losing one
+ * increment. We accept that rather than lock it: drops is a diagnostic count
+ * that should be 0, an off-by-one in it changes no decision, and a lock would
+ * reintroduce the wait we are avoiding. Every other field keeps exactly one
+ * writer.
  */
 
 #include "timing.h"

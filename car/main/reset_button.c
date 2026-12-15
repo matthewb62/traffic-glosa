@@ -9,6 +9,10 @@
  * interview is the PULL-UP: this pin has an internal one and the junction's
  * IO34 does not, which is why the junction needs a resistor on the breadboard
  * and this does not.
+ *
+ * As on the junction, the ISR runs on core 0 (gpio_install_isr_service() is
+ * called from app_main, which runs there) while its task is pinned to core 1,
+ * so a press never interrupts the sensor loop.
  */
 
 #include "reset_button.h"

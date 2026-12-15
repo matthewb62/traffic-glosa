@@ -39,7 +39,9 @@ void timing_get(timing_stats_t *out);
  * whether the load hog was running when it was taken. */
 void timing_set_load(bool on);
 
-/* Record a status_q drop (counted here so it rides along in `stats`). */
+/* Record a status_q drop (counted here so it rides along in `stats`).
+ * Called from several tasks, unlike everything else here; see timing.c for
+ * why an unlocked increment is acceptable for this one counter. */
 void timing_note_drop(void);
 
 /*
