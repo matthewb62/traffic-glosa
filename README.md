@@ -1,5 +1,7 @@
 # traffic-glosa — CS4447 team project
 
+Repository: https://github.com/matthewb62/traffic-glosa
+
 A traffic light junction on one ESP32, and a "car" on a second ESP32 that
 learns the junction's cycle just by watching two LDRs and tells the driver how
 long until green.
@@ -8,9 +10,8 @@ long until green.
 - `docs/PROJECT_SPEC.md` — the lecturer's spec and marking scheme
 - `docs/wiring-guide.html` — hole-by-hole wiring
 
-**Build status:** junction and car firmware both build and are ready to flash,
-including the ESP-NOW connected mode and MQTT. See
-[What is not here yet](#what-is-not-here-yet) for what is left.
+**Build status:** junction and car firmware both build and run on the
+hardware, including the ESP-NOW connected mode and MQTT.
 
 ---
 
@@ -258,7 +259,8 @@ I (xxx) junction: CS4447 traffic-glosa junction starting
 I (xxx) buzzer: buzzer on GPIO15 at 2000 Hz
 I (xxx) pedestrian: crossing button on GPIO34, handler prio 8 core 1
 I (xxx) load: load hog ready (off), prio 1 core 1
-I (xxx) mqtt_link: networking not built yet: running serial-only
+W (xxx) mqtt_link: WiFi not set up: run idf.py menuconfig, open CS4447 traffic-glosa > WiFi, set the SSID and password. Running offline; lights and ESP-NOW are unaffected.
+I (xxx) espnow_tx: broadcasting phase at 5 Hz on channel 1, prio 4 core 0
 I (xxx) comms: host link up on UART0 at 115200 baud, dev=junction, prio 5 core 0
 I (xxx) rtstats: reporting task up, prio 2 core 0
 I (xxx) junction: all tasks created; send {"t":"cmd","id":1,"cmd":"start"}
@@ -480,10 +482,24 @@ everything that is not JSON.
 
 ---
 
-## What is not here yet
+## Docs
 
-Deliberately deferred so the hardware could be brought up first. None of it
-requires changing what is already written:
+- `docs/CODE_WALKTHROUGH.md` -- every module, the task that runs it, its
+  priority and core and why, the data flow through each queue, and the
+  questions we expect in the interview, with answers
+- `docs/RESOURCES.md` -- the resource summary (tasks, priorities, stacks,
+  flash/RAM, CPU per task) and how to capture the timing evidence
+- `docs/DEMO_SCRIPT.md` -- the 15-minute interview, minute by minute
 
-- **Remaining docs** — `CODE_WALKTHROUGH.md`, `RESOURCES.md`,
-  `DEMO_SCRIPT.md`, `BRINGUP.md`, `docs/timing/`.
+## Submission
+
+```powershell
+python tools\package_submission.py
+```
+
+Writes `dist\traffic-glosa-embedded.zip` (`common/`, `junction/`, `car/`,
+`test/`, `docs/`) and `dist\traffic-glosa-host.zip` (`host/`, `docs/`), using
+`git archive` on the last commit. So only committed files go in: no `sdkconfig`
+(WiFi password), `build/`, `managed_components/` or recorded history can end
+up in either zip. Commit first; it refuses to run with uncommitted changes.
+Put the repository link (top of this file) in the Brightspace submission.

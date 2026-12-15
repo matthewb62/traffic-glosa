@@ -31,3 +31,8 @@ test/test_timing
 .idea/
 .DS_Store
 *.swp
+
+# Submission zips (tools/package_submission.py) and dashboard recordings
+# (server.py --record), which are local artefacts, not source
+dist/
+*.jsonl
