@@ -50,12 +50,18 @@ static volatile bool s_reset_requested;
 /*
  * The latest answer, published for indicator.c to poll.
  *
- * A mutex rather than a lock-free trick because the reader (indicator,
- * priority 5) is LOWER priority than the writer (this task, priority 6): the
- * writer can therefore never be made to wait, and the reader holding the lock
- * briefly is harmless. If the priorities were the other way round this would
- * have to be a mailbox queue instead -- which is exactly the choice made on
- * the junction side, where the writer is the hard real-time task.
+ * A mutex is acceptable here because neither side has a hard deadline.
+ * The writer CAN be made to wait: if the indicator (priority 5) is inside
+ * predict_get() when this task (priority 6) wants the lock, this task blocks.
+ * That is priority inversion, and two things bound it:
+ *   - a FreeRTOS mutex has priority inheritance, so the indicator is raised
+ *     to priority 6 while it holds the lock and cannot be preempted by
+ *     anything in between; it holds it only for a three-field copy;
+ *   - both sides take it with a 10 ms timeout, so the worst case is one
+ *     skipped update, never a stall.
+ * The junction makes the opposite choice for the same kind of hand-over
+ * (espnow_tx.c uses a one-deep mailbox queue): there the writer is the
+ * priority-10 control task, which must never wait on anything at all.
  */
 static SemaphoreHandle_t s_latest_mutex;
 static model_out_t       s_latest;

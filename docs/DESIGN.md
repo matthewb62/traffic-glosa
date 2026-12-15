@@ -159,7 +159,7 @@ typedef enum { LIGHT_RED, LIGHT_AMBER, LIGHT_GREEN } light_t;
 typedef enum {
     CMD_START, CMD_STOP, CMD_SET_TIMING, CMD_SET_APPROACHES, CMD_MODE,
     CMD_BROADCAST, CMD_LOAD, CMD_STATS, CMD_RT, CMD_RESET_MODEL,
-    CMD_LAMP_TEST
+    CMD_LAMP_TEST, CMD_PIN_DUMP
 } cmd_type_t;
 
 typedef struct {
@@ -335,7 +335,9 @@ traffic-glosa/
 │                              test_timing, test_util.h, fixtures/, stub/,
 │                              Makefile + run_tests.sh (no ESP-IDF needed)
 ├── host/                      server.py  fake_device.py  static/ (index.html, app.js, style.css)  requirements.txt
-└── docs/                      DESIGN.md  PROJECT_SPEC.md  wiring-guide.html  CODE_WALKTHROUGH.md  RESOURCES.md  timing/  DEMO_SCRIPT.md
+├── tools/                     package_submission.py (the two submission zips, via git archive)
+└── docs/                      DESIGN.md  PROJECT_SPEC.md  wiring-guide.html
+                               CODE_WALKTHROUGH.md  RESOURCES.md (incl. timing capture)  DEMO_SCRIPT.md
 ```
 
 ## 14. Rubric map
