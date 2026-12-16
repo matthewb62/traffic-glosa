@@ -44,6 +44,18 @@ CONFIG_ESP_WIFI_DYNAMIC_RX_BUFFER_NUM=16
 CONFIG_ESP_WIFI_TX_BUFFER_TYPE=1
 CONFIG_ESP_WIFI_DYNAMIC_TX_BUFFER_NUM=16
 
+# --- Flash writes ---------------------------------------------------------
+# Writing flash disables the flash cache on BOTH cores, so a write started on
+# core 0 freezes the real-time task on core 1 too. Our code never writes
+# flash; these are the IDF's two writers, both off:
+#  - WiFi saving its config to NVS on every connect and reconnect. Our SSID
+#    and password come from Kconfig at every boot, so nothing is lost.
+#  - PHY saving RF calibration data at boot. It recalibrates instead (a few
+#    ms longer at boot, before the lights start).
+# With both on we measured missed deadlines around WiFi connects.
+CONFIG_ESP_WIFI_NVS_ENABLED=n
+CONFIG_ESP_PHY_CALIBRATION_AND_DATA_STORAGE=n
+
 # --- MQTT -----------------------------------------------------------------
 # esp-mqtt runs its own socket task. Pin it to core 0 with the rest of the
 # network code, so nothing with a radio in it ever runs on the real-time core.
