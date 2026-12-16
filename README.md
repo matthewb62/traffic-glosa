@@ -489,7 +489,9 @@ everything that is not JSON.
   questions we expect in the interview, with answers
 - `docs/RESOURCES.md` -- the resource summary (tasks, priorities, stacks,
   flash/RAM, CPU per task) and how to capture the timing evidence
-- `docs/DEMO_SCRIPT.md` -- the 15-minute interview, minute by minute
+- `presentation/` -- the interview slides (`index.html`, exported to
+  `glosa-slides.pdf`), the video, and `PRESENTING.md`, the run-through
+  minute by minute
 
 ## Submission
 

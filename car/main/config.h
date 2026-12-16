@@ -102,7 +102,7 @@
 #define CFG_CORE_COMMS        0
 
 #define CFG_STACK_COMMS      4096
-#define CFG_STACK_RTSTATS    4096   /* vTaskGetRunTimeStats() needs room     */
+#define CFG_STACK_RTSTATS    4096   /* builds the rt reply; peak use ~1.5 KB */
 #define CFG_STACK_SENSOR     3072
 #define CFG_STACK_PREDICT    3072
 #define CFG_STACK_INDICATOR  2048

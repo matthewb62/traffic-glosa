@@ -133,7 +133,8 @@ static void send_rt(void)
                                core,
                                (unsigned long)(permille / 10u),
                                (unsigned long)(permille % 10u),
-                               /* high-water mark is in words, report bytes */
+                               /* high-water mark is in StackType_t units; on ESP-IDF that
+                                * is uint8_t, so this is bytes already (x1) */
                                (unsigned long)(tasks[i].usStackHighWaterMark * sizeof(StackType_t)));
 
         if (w < 0 || (size_t)w >= sizeof(body) - used) {

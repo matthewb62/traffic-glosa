@@ -502,13 +502,13 @@ body.notes #notes { display: block; }
 </section>
 
 <!-- A1 · tasks and priorities ----------------------------------------- -->
-<section class="slide" data-label="spec|Spec slide · task and priority design" data-notes="Required slide: task and priority design. Left: every junction task at its priority. Core 1 holds only the real-time work; anything with a radio is on core 0, because WiFi runs at 23 and would outrank everything. Right: a live model of core 1. Try it in the interview: Load on (nothing changes, lights still runs on time). Press the button (the ISR cuts in, the pedestrian task runs, lights still wins). Then drag lights to 1, the same as the hog: they take turns every 1 ms tick, so lights starts late. Drag it to 0: it never runs, every deadline missed. That's why it's 10.">
+<section class="slide" data-label="spec|Spec slide · task and priority design" data-notes="Required slide: task and priority design. Left: every junction task at its priority. Core 1 holds only the real-time work; anything with a radio is on core 0, because WiFi runs at 23 and would outrank everything. Right: a live model of core 1. Try it in the interview: Load on (nothing changes, lights still runs on time). Press the button (the ISR itself runs on core 0, so it isn't drawn here; it wakes the pedestrian task, which runs on core 1 and still waits for lights). Then drag lights to 1, the same as the hog: they take turns every 1 ms tick, so lights starts late. Drag it to 0: it never runs, every deadline missed. That's why it's 10.">
   <div class="kicker"><span class="dot"></span>Reference · task and priority design</div>
   <h2 style="margin-bottom:16px">Priority follows the deadline</h2>
   <div class="prio">
     <div class="ladder card">
       <div class="lh"><span>Priority</span><span>Core 1 · real time</span><span>Core 0 · radio</span></div>
-      <div class="rung brk"><span class="n">23</span><span></span><span><i class="t sys" data-why="ESP-IDF's WiFi task. The only thing that outranks our loop, which is why every radio task lives on core 0.">WiFi (IDF)</i></span></div>
+      <div class="rung brk"><span class="n">23</span><span></span><span><i class="t sys" data-why="ESP-IDF's WiFi task. It and the IDF's other high-priority tasks (esp_timer 22, sys_evt 20, tiT 18) outrank our loop, so every one of them, and every radio task of ours, is kept on core 0.">WiFi (IDF)</i></span></div>
       <div class="rung"><span class="n">18</span><span></span><span><i class="t sys" data-why="lwIP's network task. Unpinned by default, it could preempt lights on core 1: ~250 late periods. We pinned it to core 0, and the late periods went to 1.">tiT (lwIP)</i></span></div>
       <div class="rung"><span class="n">10</span><span><i class="t rt" data-why="Drives every lamp on a hard 10 ms period with xTaskDelayUntil. Highest of ours, so nothing we wrote can delay it.">lights · 10 ms</i></span><span></span></div>
       <div class="rung"><span class="n">8</span><span><i class="t" data-why="Deferred work from the button ISR: a 50 ms debounce, then one flag. A person is waiting, but it's not a 10 ms deadline.">pedestrian</i></span><span></span></div>
@@ -534,29 +534,29 @@ body.notes #notes { display: block; }
 </section>
 
 <!-- A2 · ISR design ---------------------------------------------------- -->
-<section class="slide" data-label="spec|Spec slide · ISR design" data-notes="Required slide: ISR design. Key line: the ISR does one thing. A 50 ms debounce is exactly what you can't do inside an interrupt, so it's deferred to a task. The car's reset button (IO27) follows the same pattern.">
+<section class="slide" data-label="spec|Spec slide · ISR design" data-notes="Required slide: ISR design. Key line: the ISR does one thing. It runs on core 0, because app_main (core 0) installs the GPIO ISR service, so it never interrupts the 10 ms loop on core 1. The IDF's GPIO service reads and clears the interrupt and calls our handler; ours just notifies the task, then portYIELD_FROM_ISR switches straight to it if it outranks what was running. IRAM_ATTR plus ESP_INTR_FLAG_IRAM: it can run during a flash write, when code in flash can't. A 50 ms debounce is exactly what you can't do inside an interrupt, so it's deferred to a task. Ten presses in one cycle still give one crossing: the FSM ignores repeats. The car's reset button (IO27) follows the same pattern.">
   <div class="kicker"><span class="dot"></span>Reference · ISR design</div>
   <h2>The interrupt does one thing. The task does the rest.</h2>
   <div class="isr2">
     <div class="st hw"><i>1</i><div class="k">Hardware</div><h3>Button pressed</h3><p>Pin 34 goes low</p></div>
-    <div class="st red"><i>2</i><div class="k">ISR &middot; microseconds</div><h3>Wake the task</h3><p><code>vTaskNotifyGiveFromISR()</code>, nothing else</p></div>
-    <div class="st amber"><i>3</i><div class="k">Task &middot; priority 8</div><h3>Debounce 50 ms</h3><p>Still low? Then it's a real press</p></div>
-    <div class="st amber"><i>4</i><div class="k">One flag</div><h3>Request crossing</h3><p><code>lights_request_crossing()</code></p></div>
-    <div class="st green"><i>5</i><div class="k">Control loop &middot; priority 10</div><h3>Walk</h3><p>Next tick: amber, all-red, walk 6 s</p></div>
+    <div class="st red"><i>2</i><div class="k">ISR &middot; core 0 &middot; IRAM</div><h3>Wake the task</h3><p><code>vTaskNotifyGiveFromISR()</code>, then <code>portYIELD_FROM_ISR()</code>. Nothing else</p></div>
+    <div class="st amber"><i>3</i><div class="k">Task &middot; priority 8 &middot; core 1</div><h3>Debounce 50 ms</h3><p>Still low? Then it's a real press</p></div>
+    <div class="st amber"><i>4</i><div class="k">One flag</div><h3>Request crossing</h3><p><code>lights_request_crossing()</code>. Repeat presses are ignored</p></div>
+    <div class="st green"><i>5</i><div class="k">Control loop &middot; priority 10</div><h3>Walk</h3><p>Seen next tick. After the current green: amber, all-red, walk 6 s</p></div>
   </div>
   <div class="tbar">
     <div class="seg red" style="flex:0 0 22px"></div><div class="seg amber" style="flex:5"></div><div class="seg green" style="flex:1"></div>
   </div>
-  <div class="tlab"><span style="color:var(--red)">ISR: a few &micro;s, stolen from the loop</span><span style="color:var(--amber)">debounce: 50 ms, in a task, never in the ISR</span><span style="color:var(--green)">&le; 10 ms to the next tick</span></div>
+  <div class="tlab"><span style="color:var(--red)">ISR: one call, on core 0</span><span style="color:var(--amber)">debounce: 50 ms, in a task, never in the ISR</span><span style="color:var(--green)">&le; 10 ms until the loop sees it</span></div>
   <div class="grid2 callouts">
-    <div class="co"><b>Why split it</b>The ISR can cut into the 10 ms loop, so every microsecond in it is stolen from that deadline. A 50 ms wait can't happen there.</div>
+    <div class="co"><b>Why split it</b>The ISR runs on core 0, so it never touches the 10 ms loop on core 1. It is still one call: it preempts the comms tasks, and a 50 ms wait can't happen in an ISR. In IRAM, so a flash write can't hold it off.</div>
     <div class="co"><b>Same pattern on the car</b>The reset button (pin 27) notifies a priority-5 task, which clears the learned model.</div>
   </div>
   <div class="foot"><span><span class="mono">junction/main/pedestrian.c</span> · <span class="mono">car/main/reset_button.c</span></span><span>A2</span></div>
 </section>
 
 <!-- A3 · protocol ------------------------------------------------------ -->
-<section class="slide" data-label="spec|Spec slide · protocol definition" data-notes="Required slide: protocol definition. One format everywhere: newline-delimited JSON, one line per message, max 256 bytes. The same line goes over USB and MQTT. Commands always get an ack with the same id. ESP-NOW is the one binary link, because it runs at 5 Hz board to board.">
+<section class="slide" data-label="spec|Spec slide · protocol definition" data-notes="Required slide: protocol definition. One format everywhere: newline-delimited JSON, one line per message, max 256 bytes (rt, the task list, up to 2048). The same line goes over USB and MQTT. Commands always get an ack with the same id. ESP-NOW is the one binary link, because it runs at 5 Hz board to board.">
   <div class="kicker"><span class="dot"></span>Reference · protocol</div>
   <h2>One JSON line, every link</h2>
   <div class="grid2 fill" style="gap:40px">
@@ -568,7 +568,7 @@ body.notes #notes { display: block; }
  "eta_green_ms":5400,"conf":0.82,"src":"learned"}</span>
 <span class="k">{"t":"cmd","id":7,"cmd":"broadcast","broadcast":"off"}</span>
 <span class="k">{"t":"ack","dev":"junction","id":7,"ok":true}</span></pre>
-      <p style="font-size:19px;margin-top:14px">Every message: <code>t</code>, <code>dev</code>, <code>seq</code>, <code>ms</code>. Max 256 bytes a line. Unknown commands are acked <code>ok:false</code>.</p>
+      <p style="font-size:19px;margin-top:14px">Every message: <code>t</code>, <code>dev</code>, <code>seq</code>, <code>ms</code>. Max 256 bytes a line (<code>rt</code>: 2048). Unknown commands are acked <code>ok:false</code>.</p>
     </div>
     <table>
       <tr><th>Link</th><th>Carries</th></tr>
@@ -576,6 +576,7 @@ body.notes #notes { display: block; }
       <tr><td class="m">MQTT</td><td><span class="mono">cs4447/glosa/&lt;dev&gt;/telemetry</span> out, <span class="mono">…/cmd</span> in. QoS 0, same lines</td></tr>
       <tr><td class="m">ESP-NOW</td><td>27-byte packed struct, 5 Hz: phase and time to green for every approach</td></tr>
       <tr><td class="m">Heartbeat</td><td>1 s. 3 s of silence = disconnected. Boards keep running either way</td></tr>
+      <tr><td class="m">Bad input</td><td>A line that won't parse, or is too long, is dropped whole; the next newline resyncs. Lines not starting <code>{</code> are logs</td></tr>
       <tr><td class="m">Commands</td><td>start, stop, set_timing, set_approaches, mode, broadcast, load, stats, rt, reset_model</td></tr>
     </table>
   </div>
@@ -588,7 +589,7 @@ body.notes #notes { display: block; }
   <h2>Measured on the board, every tick</h2>
   <div class="tgrid">
     <div class="tcards">
-      <div class="tc green"><b>Every tick is timed</b>Period min / avg / max, run time, a histogram. A miss is any period over 11 ms. Pin 2 toggles each tick for a scope.</div>
+      <div class="tc green"><b>Every tick is timed</b>Period min / avg / max, run time, a histogram, kept in RAM by the loop. A priority-2 task on core 0 sends them, so the loop never prints. A miss is any period over 11 ms. Pin 2 toggles each tick for a scope.</div>
       <div class="tc amber"><b>Load test</b>A priority-1 hog spins on the lights' core. If priorities work, the numbers don't move.</div>
       <div class="tc red"><b>Three causes of misses, found and fixed</b>Flash writes froze both cores. The watchdog stalled core 1 during the load test. lwIP's network task could run on core 1. All three are fixed.</div>
     </div>
@@ -606,7 +607,7 @@ body.notes #notes { display: block; }
 </section>
 
 <!-- A5 · resources ----------------------------------------------------- -->
-<section class="slide" data-label="spec|Spec slide · one-slide resource summary" data-notes="Required slide: one-slide resource summary. Stacks and periods are final (config.h). CPU and free stack come from rt (vTaskGetRunTimeStats + uxTaskGetStackHighWaterMark); flash and RAM from idf.py size.">
+<section class="slide" data-label="spec|Spec slide · one-slide resource summary" data-notes="Required slide: one-slide resource summary. Stacks and periods are final (config.h). CPU and free stack come from rt, which reads uxTaskGetSystemState(): the same run-time counters vTaskGetRunTimeStats() prints, plus each stack's high-water mark. Free B is the least free stack ever seen, so every stack is its peak plus that margin. IDLE1 is core 1's headroom: 99.4% spare normally; under the load test the hog takes it, and lights stays at 0.5%. Code targets IDF 6.1; these figures are from the 5.3.6 build on the boards.">
   <div class="kicker"><span class="dot"></span>Reference · resource summary</div>
   <h2 style="margin-bottom:20px">Junction resources</h2>
   <div class="fill" style="display:grid;grid-template-columns:1.6fr 1fr;gap:40px">
@@ -619,6 +620,7 @@ body.notes #notes { display: block; }
       <tr><td class="m">mqtt</td><td>3</td><td>notification</td><td>3072</td><td><span class="ev">0.5%</span> / <span class="ev">0.5%</span></td><td><span class="ev">1472</span></td></tr>
       <tr><td class="m">rtstats</td><td>2</td><td>100 ms</td><td>4096</td><td><span class="ev">0.0%</span> / <span class="ev">0.0%</span></td><td><span class="ev">2664</span></td></tr>
       <tr><td class="m">load</td><td>1</td><td>spins when on</td><td>1024</td><td><span class="ev">0.0%</span> / <span class="ev">≈99%</span></td><td><span class="ev">508</span></td></tr>
+      <tr><td class="m">IDLE1</td><td>0</td><td>core 1's spare time</td><td>IDF</td><td><span class="ev">99.4%</span> / <span class="ev">≈0%</span></td><td><span class="ev">1028</span></td></tr>
     </table>
     <div>
       <table>
@@ -628,11 +630,11 @@ body.notes #notes { display: block; }
         <tr><td>IRAM</td><td><span class="ev">105,282 B</span></td><td><span class="ev">105,026 B</span></td></tr>
         <tr><td>Free heap at run</td><td><span class="ev">≈156 KB</span></td><td><span class="ev">≈152 KB</span></td></tr>
       </table>
-      <p style="font-size:19px;margin-top:20px">Built with ESP-IDF v5.3.6. Biggest static buffer of our own: the MQTT outbox, 64 × 256 B ≈ 16.5 KB, fixed so an outage can't grow it.</p>
+      <p style="font-size:19px;margin-top:20px">Code targets ESP-IDF 6.1; these figures are from the v5.3.6 build on the boards. Biggest static buffer of our own: the MQTT outbox, 64 × 256 B ≈ 16.5 KB, fixed so an outage can't grow it.</p>
       <p style="font-size:19px">Car: <span class="mono">sensor</span> 10 · 10 ms · 3072, <span class="mono">predict</span> 6 · edge/200 ms · 3072, <span class="mono">indicator</span> 5 · 100 ms · 2048.</p>
     </div>
   </div>
-  <div class="foot"><span>Stacks from <span class="mono">config.h</span> · CPU from <span class="mono">vTaskGetRunTimeStats()</span></span><span>A5</span></div>
+  <div class="foot"><span>Stacks from <span class="mono">config.h</span> · CPU and free stack from <span class="mono">uxTaskGetSystemState()</span></span><span>A5</span></div>
 </section>
 
 <!-- A6 · code quality -------------------------------------------------- -->
@@ -927,21 +929,22 @@ fillEvidence();
   });
   const st = { load: false, prio: 10, press: null };
   const W = 40, DT = 0.02, TICK = 1, X0 = 92, X1 = 748;
-  const C = { lights: 1.4, isr: 0.25, ped: 0.8 };
-  const rows = ['ISR', 'lights', 'pedestrian', 'load', 'idle'];
-  const colour = { ISR: 'var(--red)', lights: 'var(--accent)', pedestrian: 'var(--ink-2)', load: 'var(--amber)', idle: '#2a2b2f' };
+  /* Core 1 only. The button's ISR runs on core 0 (pedestrian.c), so it takes
+   * no time here: a press just makes the pedestrian task ready. */
+  const C = { lights: 1.4, ped: 0.8 };
+  const rows = ['lights', 'pedestrian', 'load', 'idle'];
+  const colour = { lights: 'var(--accent)', pedestrian: 'var(--ink-2)', load: 'var(--amber)', idle: '#2a2b2f' };
   const x = t => X0 + (t / W) * (X1 - X0);
   function simulate() {
     const prio = { lights: st.prio, pedestrian: 8, load: 1, idle: 0 };
-    let lightsLeft = 0, lightsRel = [], starts = [], pedLeft = 0, isrLeft = 0, rr = 0;
+    let lightsLeft = 0, lightsRel = [], starts = [], pedLeft = 0, rr = 0;
     const seg = []; let cur = null, curStart = 0;
     for (let i = 0; i < W / DT; i++) {
       const t = +(i * DT).toFixed(4);
       if (Math.abs(t % 10) < DT / 2) { lightsRel.push(t); if (lightsLeft > 0) lightsRel.overrun = (lightsRel.overrun || 0) + 1; lightsLeft = C.lights; lightsRel.started = false; }
-      if (st.press !== null && Math.abs(t - st.press) < DT / 2) { isrLeft = C.isr; pedLeft = C.ped; }
+      if (st.press !== null && Math.abs(t - st.press) < DT / 2) { pedLeft = C.ped; }
       let run;
-      if (isrLeft > 0) run = 'ISR';
-      else {
+      {
         const ready = [];
         if (lightsLeft > 0) ready.push('lights');
         if (pedLeft > 0) ready.push('pedestrian');
@@ -952,7 +955,6 @@ fillEvidence();
         if (tied.length > 1 && Math.abs(t % TICK) < DT / 2) rr++;
         run = tied[rr % tied.length];
       }
-      if (run === 'ISR') isrLeft -= DT;
       if (run === 'lights') { if (!lightsRel.started) { starts.push({ rel: lightsRel[lightsRel.length - 1], at: t }); lightsRel.started = true; } lightsLeft -= DT; }
       if (run === 'pedestrian') pedLeft -= DT;
       if (run !== cur) { if (cur) seg.push([cur, curStart, t]); cur = run; curStart = t; }
@@ -968,7 +970,7 @@ fillEvidence();
   }
   function draw() {
     const r = simulate();
-    const rowY = n => 22 + rows.indexOf(n) * 66;
+    const rowY = n => 22 + rows.indexOf(n) * 82;
     let h = '';
     for (let t = 0; t <= W; t += 10) h += `<line x1="${x(t)}" y1="10" x2="${x(t)}" y2="352" stroke="var(--line-2)"/><text x="${x(t)}" y="378" text-anchor="middle">${t} ms</text>`;
     rows.forEach(n => h += `<text x="0" y="${rowY(n) + 32}" style="fill:${n === 'lights' ? 'var(--ink)' : 'var(--ink-3)'}">${n}</text><line x1="${X0}" y1="${rowY(n) + 42}" x2="${X1}" y2="${rowY(n) + 54}" stroke="var(--line)"/>`);
@@ -982,7 +984,7 @@ fillEvidence();
       h += `<path d="M${x(t)} ${rowY('lights') + 2} l-5 -8 h10 z" fill="${bad ? 'var(--red)' : 'var(--ink-2)'}"/>`;
       if (bad) h += `<text x="${x(t) + 8}" y="${rowY('lights') + 2}" style="fill:var(--red)">miss</text>`;
     });
-    if (st.press !== null) h += `<text x="${x(st.press) + 6}" y="${rowY('ISR') + 6}" style="fill:var(--red)">button</text>`;
+    if (st.press !== null) h += `<text x="${x(st.press) + 6}" y="${rowY('pedestrian') + 6}" style="fill:var(--red)">button (ISR on core 0)</text>`;
     svg.innerHTML = h;
     const m = document.getElementById('simMiss');
     const edge = r.missed === 0 && r.late > 0.9;

@@ -54,7 +54,11 @@ From `CLAUDE.md` and DESIGN.md section 10. Most interview questions about
    a full queue is a counted drop, never a wait.
 5. **No logging in the timed path.** The 10 ms loops record numbers; the
    priority-2 stats task formats and sends them.
-6. **The network is never fatal.** No `ESP_ERROR_CHECK()` on the WiFi, MQTT or
+6. **Nothing writes flash at run time.** A flash write turns the flash cache
+   off on *both* cores, which freezes core 1 too. Our code never writes
+   flash, and `sdkconfig.defaults` turns off the IDF's two writers (WiFi
+   saving its config to NVS, PHY saving calibration data).
+7. **The network is never fatal.** No `ESP_ERROR_CHECK()` on the WiFi, MQTT or
    ESP-NOW path. A radio that will not start means running without a radio,
    not rebooting the traffic lights.
 
@@ -72,9 +76,11 @@ From `CLAUDE.md` and DESIGN.md section 10. Most interview questions about
 | `rtstats` | 2 | 0 | 4096 | 100 ms wake, `stats` every 1 s | Pure reporting. Should lose to everything |
 | `load` | 1 | 1 | 1024 | Spins while `load on` | Test hog. Pinned to core 1 on purpose: it must compete with `lights` to prove anything |
 
-Plus tasks we do not create: the WiFi task (priority 23, core 0), esp-mqtt's
-socket task (priority 3, pinned to core 0 by `sdkconfig.defaults`),
-`esp_timer`, `ipc0/1`, lwIP, and the two idle tasks.
+Plus tasks we do not create: `wifi` (23), `esp_timer` (22), `sys_evt` (20),
+lwIP's `tiT` (18), esp-mqtt's `mqtt_task` (3), `Tmr Svc`, `ipc0`/`ipc1` and
+the two idle tasks. Every one of them is on core 0 except `ipc1` and `IDLE1`.
+`tiT`, `Tmr Svc` and `mqtt_task` are unpinned by default; `sdkconfig.defaults`
+pins all three to core 0, so nothing we did not put on core 1 can run there.
 
 ### Modules
 
@@ -173,6 +179,15 @@ button falling edge
   the core that calls `gpio_install_isr_service()`, and that call happens in
   `app_main`, which runs on core 0. So a button press never interrupts the
   10 ms loop on core 1. The handler *task* is pinned to core 1.
+- **Record, clear, signal:** the IDF's GPIO ISR service reads and clears the
+  interrupt status and calls our handler, which only signals the task.
+  `portYIELD_FROM_ISR()` switches straight to that task when the ISR returns
+  if it outranks whatever was running, instead of waiting for the next tick.
+- **Why `IRAM_ATTR`:** the handler (and the service, via `ESP_INTR_FLAG_IRAM`)
+  lives in internal RAM, so it can still run while a flash write has the
+  flash cache switched off, and it never waits on a cache miss.
+- **Ten presses, one crossing:** the task drains the notifications the bounce
+  left, and the FSM ignores a press while a crossing is already waiting.
 - **IO34** (junction button) is input-only with no internal pull-up, hence the
   10 kΩ on the breadboard. **IO27** (car button) has one, so no resistor.
 
@@ -193,7 +208,12 @@ We use software timing rather than a logic analyser, and say so.
   only ever describes normal running.
 - IO2 toggles every tick, so a scope would show a 50 Hz square wave.
 
-`docs/RESOURCES.md` has the captured numbers and how to reproduce them.
+What we measured on the boards (16 Dec): **0 misses on both boards**
+through boot, WiFi connect, 40 s of `load on`, a 38 s hotspot outage and a
+20 s host stop. Junction loop: worst period 10 652 µs, worst execution 413 µs
+of 10 000. Car loop: 10 682 µs and 799 µs. `docs/RESOURCES.md` has the full
+numbers, how to reproduce them, and the three causes of misses we found and
+fixed on the way (flash writes, the watchdog under load, unpinned lwIP).
 
 ## 9. Protocol in brief
 
@@ -248,6 +268,10 @@ storm can keep it busy for a long time. On a single core it would preempt the
 control loop. With the control loop on core 1 and everything with a radio on
 core 0 (including esp-mqtt's task, via `sdkconfig.defaults`), the WiFi stack
 cannot preempt the lights at all. That is the spec's stretch goal.
+We learned the hard way that "everything" has to include the IDF's own tasks:
+lwIP's `tiT` (priority 18) is unpinned by default, `rt` showed it as core
+-1, and the histogram had ~250 periods 0.5 to 1.3 ms late. Pinning it to core
+0 took that to 1.
 
 **Why `xTaskDelayUntil` and not `vTaskDelay`?**
 `vTaskDelay(10)` waits 10 ms *after the body finishes*, so the period is
@@ -286,15 +310,21 @@ the worst case to one skipped update.
 **How do you know you meet the deadline?**
 We measure every period with a 1 µs timer: min/avg/max, histogram, and a miss
 counter for anything over 11 ms, plus the worst execution time of the body.
-The numbers are in `docs/RESOURCES.md` and on the dashboard live.
+We report the worst case, not just the average. The loop only stores numbers
+in RAM; the priority-2 `rtstats` task on core 0 formats and sends them, so
+measuring never prints from the loop. Result: 0 misses, worst period
+10 652 µs, under load and through a WiFi outage (section 8).
 
 **Isn't the load test trivially true? A priority-1 task can't preempt priority 10.**
 Yes, by design: that is the property we are demonstrating, and the test
 proves the configuration is right (the hog really is on the same core, and
-really is lower). The stronger evidence is the margin: the loop body's worst
-execution time against its 10 ms period, the core-1 CPU share in `rt`, and
-the stats staying flat while core 0 is busy with WiFi reconnects and MQTT
-backlog.
+really is lower). It was not free, though: the first time we ran it, the task
+watchdog fired every 5 s because the hog starves core 1's idle task, and its
+backtrace printout stalled core 1 for ~30 ms, one missed deadline per report.
+The watchdog now watches only core 0's idle task; core 1's deadlines are
+watched by our own miss counter. The stronger evidence is the margin: 413 µs
+worst execution against a 10 ms period, and the stats staying flat while
+core 0 is busy with WiFi reconnects and MQTT backlog.
 
 **What happens if the host is unplugged, or WiFi drops?**
 Nothing in the control path depends on either. The control task only ever
@@ -353,8 +383,11 @@ light it: active low and open-drain, so the pin never drives high against
 5 V. The polarity is one constant in `pins.h`.
 
 **How did you choose stack sizes?**
-Started generously, then checked the high-water marks reported in `rt`. The
-measured values are in `docs/RESOURCES.md`.
+Started generously, then checked the high-water marks reported in `rt`: the
+least free stack each task has ever had. Every task kept at least 500 B
+spare (`lights` 2348 of 3072, the hog 508 of 1024). The values are in
+`docs/RESOURCES.md`. `rt` itself once overflowed a stack because its buffers
+were locals; they are now static.
 
 **Why no `ESP_ERROR_CHECK()` on the network path?**
 It aborts and reboots on failure. A traffic light that reboot-loops because
@@ -362,3 +395,73 @@ its radio will not start is worse than one that runs without a radio. Network
 failures log once and the board carries on with `wifi:false` in the
 heartbeat. `ESP_ERROR_CHECK()` is still used for the lamps, buttons and ADC,
 where a failure means the board genuinely cannot do its job.
+
+**What does the junction do at power-up, or after a crash or watchdog reset?**
+It comes up in a stopped state with every lamp red, and stays there until a
+`start` command. A board that resets mid-demo restarts safe, never mid-phase.
+
+**How do you guarantee two approaches are never green together?**
+The FSM serves one approach at a time. The function that turns its state into
+lamps sets every approach to red first, then lights at most one exception, so
+there is no state in which two can be green. Every change of approach goes
+through amber and a 2 s all-red gap. The host tests check "one green at a
+time" for 2, 3 and 4 approaches.
+
+**Is the task set schedulable?**
+Core 1 is nearly empty. `lights` needs at most 413 µs every 10 ms, a
+worst-case utilisation of about 4% (0.5% measured on average); the car's
+`sensor` loop is 799 µs, about 8%. Everything else on core 1 is sporadic and
+lower priority. `IDLE1` shows 99.4% of core 1 spare.
+
+**Why no CRC or COBS framing?**
+The protocol is text. JSON never contains a raw newline, so a newline is a
+safe frame boundary: a corrupt or partial line fails to parse and is
+dropped, and the next newline resyncs. Over-long lines are thrown away whole.
+Commands are safe to send twice because they set values ("green = 8 s",
+"broadcast off") rather than change them. With binary data or a noisy long
+link we would add a CRC; for a USB cable and a broker it was not worth it.
+
+**What happens if a sensor fails, or the junction changes its timing?**
+A dead LDR means no edges. The model does not count down to zero for ever:
+once more than two cycles are overdue it reports "unknown" with confidence 0.
+A cycle more than 30% different from the estimate re-seeds the model, so a
+new timing is learned in a couple of cycles. Both cases are host tests.
+
+**Two boards, two clocks: how do you compare times?**
+We never compare timestamps across boards. The car measures durations with
+its own `esp_timer`, and the ESP-NOW packet carries durations ("green in
+4200 ms"), not times.
+
+**Who writes to the UART?**
+`comms_tx` for every telemetry line and `rtstats` for the long `rt` reply,
+sharing one mutex with a 200 ms timeout. Neither is on a timed path, and the
+control tasks never touch the UART: they only queue to `status_q`.
+
+**How did you test it?**
+The three pure-logic modules (`lights_fsm`, `predict_model`, `timing`) have
+no FreeRTOS, GPIO or clock, so they build and run on a laptop: 436,073 checks
+in `test/`, including a recorded log replayed through the model. On the
+hardware, the `stats`/`rt` captures in `docs/RESOURCES.md` under load, a
+WiFi outage and a host stop.
+
+**Tell us about a bug you found.**
+lwIP. Symptom: the timing histogram showed ~250 periods 0.5 to 1.3 ms late,
+with no misses. Evidence: `rt` listed lwIP's `tiT` task, priority 18, with
+core -1 (unpinned). Cause: it could be scheduled on core 1 and preempt
+`lights`. Fix: pin it to core 0 in `sdkconfig.defaults`. Confirmed: late
+periods went from ~250 to 1.
+
+**Where are the WiFi and MQTT credentials? What are the threats?**
+In `menuconfig` (Kconfig with empty defaults); `sdkconfig` is in
+`.gitignore`, so they are never in git. The biggest threat is fake commands:
+anyone on the course broker can publish to `.../cmd`. Every command is
+range-checked, and no command can make the FSM show two greens, but in a real
+product we would use TLS with per-device credentials and authenticated
+commands, plus flash encryption and secure boot so credentials and firmware
+cannot be read or replaced.
+
+**What would you change with another week?**
+Confirm the timing on IO2 with a logic analyser or scope, as an independent
+check of our software numbers. Authenticate commands over MQTT. Run the host
+tests automatically on every push. Save each learned junction by location
+("junction memory").

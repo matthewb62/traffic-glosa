@@ -89,7 +89,7 @@
  * reported in the `rt` message; see docs/RESOURCES.md for the measured
  * high-water marks behind these numbers. */
 #define CFG_STACK_COMMS      4096
-#define CFG_STACK_RTSTATS    4096   /* vTaskGetRunTimeStats() needs room     */
+#define CFG_STACK_RTSTATS    4096   /* builds the rt reply; peak use ~1.5 KB */
 #define CFG_STACK_LIGHTS     3072
 #define CFG_STACK_PEDESTRIAN 2048
 #define CFG_STACK_ESPNOW     3072

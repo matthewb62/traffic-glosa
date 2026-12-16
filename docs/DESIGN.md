@@ -336,8 +336,9 @@ traffic-glosa/
 │                              Makefile + run_tests.sh (no ESP-IDF needed)
 ├── host/                      server.py  fake_device.py  static/ (index.html, app.js, style.css)  requirements.txt
 ├── tools/                     package_submission.py (the two submission zips, via git archive)
+├── presentation/              interview slides (index.html, glosa-slides.pdf), video, PRESENTING.md
 └── docs/                      DESIGN.md  PROJECT_SPEC.md  wiring-guide.html
-                               CODE_WALKTHROUGH.md  RESOURCES.md (incl. timing capture)  DEMO_SCRIPT.md
+                               CODE_WALKTHROUGH.md  RESOURCES.md (incl. timing capture)
 ```
 
 ## 14. Rubric map
