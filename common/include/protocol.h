@@ -102,9 +102,11 @@ typedef struct __attribute__((packed)) {
 
 /* Longest line we will ever emit or accept. 256 bytes covers every message in
  * DESIGN.md section 7 except `rt`, which carries one object per task and is
- * allowed up to PROTO_RT_LINE_MAX. */
+ * allowed up to PROTO_RT_LINE_MAX. 2048, not 1024: on the real boards `rt`
+ * lists about 18 tasks (ours plus the IDF's WiFi, lwIP, MQTT, ipc, timer and
+ * idle tasks) at ~70 bytes each, which does not fit in 1024. */
 #define PROTO_LINE_MAX    256
-#define PROTO_RT_LINE_MAX 1024
+#define PROTO_RT_LINE_MAX 2048
 
 /* Serialise `msg` into `out` as one JSON object (no trailing newline).
  * Returns the number of bytes written, or -1 on error / truncation. */

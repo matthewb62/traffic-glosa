@@ -111,7 +111,7 @@ One approach is green at a time, in the fixed order **N → E → S → W**, ski
 
 ## 7. Protocol
 
-- Newline-delimited JSON over USB serial (UART0, 115200 baud), at most 256 bytes a line. **Exception:** `rt` carries one object per task and is allowed up to 1024 bytes (`PROTO_RT_LINE_MAX`); every other message fits in 256 (`PROTO_LINE_MAX`). UART0 is also the log console: **every protocol line starts with `{`**, and the host ignores all other lines.
+- Newline-delimited JSON over USB serial (UART0, 115200 baud), at most 256 bytes a line. **Exception:** `rt` carries one object per task and is allowed up to 2048 bytes (`PROTO_RT_LINE_MAX`; about 18 tasks at ~70 bytes each); every other message fits in 256 (`PROTO_LINE_MAX`). UART0 is also the log console: **every protocol line starts with `{`**, and the host ignores all other lines.
 - The same JSON goes to MQTT.
 - Every message has `t` (type), `dev` (`junction` or `car`), `seq` and `ms` (uptime).
 - Every host command has an `id`, and the device always replies `ack` with the same `id`, `ok`, and `err` when not ok.
