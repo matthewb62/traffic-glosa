@@ -77,6 +77,10 @@ from history import SOURCES, HistoryStore, open_stores  # noqa: E402
 STATIC_DIR = pathlib.Path(__file__).parent / "static"
 BAUD = 115200
 HB_TIMEOUT_S = 3.0         # the host rule from DESIGN.md section 7
+# Messages buffered per browser. ~30 arrive a second, so this is ~8 s: enough
+# to ride out a hiccup, short enough that a slow tab drops old telemetry
+# instead of showing the demo a minute late.
+CLIENT_QUEUE_MAX = 256
 
 
 # ----------------------------------------------------------------- the hub --
@@ -86,7 +90,9 @@ class Hub:
     state so a page that connects mid-demo fills in immediately."""
 
     def __init__(self) -> None:
-        self._sockets: set[WebSocket] = set()
+        # One outgoing queue per browser, each drained by its own task, so a
+        # slow or backgrounded tab can only ever fall behind on its own.
+        self._clients: dict[WebSocket, asyncio.Queue[str]] = {}
         self._queue: asyncio.Queue[dict[str, Any]] = asyncio.Queue(maxsize=2000)
         self._loop: asyncio.AbstractEventLoop | None = None
 
@@ -147,28 +153,43 @@ class Hub:
     # -- consumers ---------------------------------------------------------
 
     async def add(self, ws: WebSocket) -> None:
-        self._sockets.add(ws)
         # Catch the new page up on everything we already know.
         await ws.send_text(json.dumps({"ch": "hello", "conn": self.conn,
                                        "snapshot": self.snapshot}))
+        q: asyncio.Queue[str] = asyncio.Queue(maxsize=CLIENT_QUEUE_MAX)
+        self._clients[ws] = q
+        asyncio.create_task(self._send_to(ws, q))
 
     def remove(self, ws: WebSocket) -> None:
-        self._sockets.discard(ws)
+        self._clients.pop(ws, None)
+
+    async def _send_to(self, ws: WebSocket, q: asyncio.Queue[str]) -> None:
+        """Drain one browser's queue. Only this browser ever waits on it."""
+        try:
+            while ws in self._clients:
+                await ws.send_text(await q.get())
+        except Exception:
+            self.remove(ws)
 
     async def pump(self) -> None:
+        """Fan each message out without waiting on any browser.
+
+        This used to await every browser's send in turn, so one slow tab --
+        a backgrounded one, say -- held up the whole hub. The central queue
+        then filled to its 2000 limit and every browser saw the boards over a
+        minute late. Now a browser that falls behind loses its OLDEST
+        messages, which is the right trade for live telemetry: the newest
+        state is the one worth showing.
+        """
         while True:
             env = await self._queue.get()
-            if not self._sockets:
+            if not self._clients:
                 continue
             text = json.dumps(env)
-            dead = []
-            for ws in list(self._sockets):
-                try:
-                    await ws.send_text(text)
-                except Exception:
-                    dead.append(ws)
-            for ws in dead:
-                self._sockets.discard(ws)
+            for q in list(self._clients.values()):
+                if q.full():
+                    q.get_nowait()
+                q.put_nowait(text)
 
 
 # -------------------------------------------------------------- recording --
