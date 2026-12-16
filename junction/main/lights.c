@@ -204,7 +204,7 @@ static void gpio_init_outputs(void)
         /*
          * The greens: open-drain, so the pin can only pull to GND or let go.
          * It must never drive 3.3 V against a pad that the 5 V side is
-         * holding at ~2-2.5 V. Input buffer on for pin_dump, as above, and
+         * holding at ~2.2-3.2 V. Input buffer on for pin_dump, as above, and
          * pulls off: the pad is held up through the LED, and an internal
          * pull-up to 3.3 V would only add a path between the two supplies.
          */
@@ -373,10 +373,10 @@ static void run_lamp_test(approach_t which)
  *
  * Greens (active low, marked "AL") read the other way round: lit means the pin
  * is pulling to GND, so cmd 1 should read pad 0. Dark means the pin has let
- * go and the pad floats at 5 V minus the LED drop, about 2-2.5 V, which is
- * right at the ESP32's input threshold -- so a dark green may read 0 or 1 and
- * neither is a fault. Only "cmd 1, pad 1" (told to sink, but the pad is high)
- * is flagged for a green.
+ * go and the pad floats at 5 V minus the LED drop, an estimated 2.2-3.2 V,
+ * around the ESP32's input-high threshold (~2.5 V) -- so a dark green may
+ * read 0 or 1 and neither is a fault. Only "cmd 1, pad 1" (told to sink, but
+ * the pad is high) is flagged for a green.
  */
 static void pin_dump_diag(void)
 {

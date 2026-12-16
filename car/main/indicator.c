@@ -70,7 +70,7 @@ static void outputs_init(void)
         .pin_bit_mask = 1ULL << PIN_LED_GO_SOON,
 #if LED_GO_SOON_ACTIVE_LOW
         /* Open-drain: pull to GND or let go, never drive 3.3 V against a pad
-         * the 5 V side is holding at ~2-2.5 V. No pull-up: the pad is held
+         * the 5 V side is holding at ~2.2-3.2 V. No pull-up: the pad is held
          * up through the LED already. */
         .mode         = GPIO_MODE_OUTPUT_OD,
 #else

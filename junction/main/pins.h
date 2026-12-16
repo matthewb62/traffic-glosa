@@ -11,8 +11,8 @@
  * across the resistor and it barely lit. From 5 V there is ~2 V across it.
  * The pin is never driven high on a green: open-drain either pulls it to GND
  * (lit) or lets go (dark), so the pad only ever sees 5 V minus the LED drop,
- * about 2-2.5 V. That is why the LED must always be in that path -- 5 V
- * straight onto an ESP32 pin would damage it.
+ * an estimated 2.2-3.2 V (DESIGN.md section 3). That is why the LED must
+ * always be in that path -- 5 V straight onto an ESP32 pin would damage it.
  *
  * Module caveat: IO16 and IO17 (West red and amber) are only free on an
  * ESP32-WROOM module. On a WROVER they are wired to PSRAM and these two lamps

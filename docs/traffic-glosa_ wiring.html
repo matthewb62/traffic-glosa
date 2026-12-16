@@ -743,10 +743,12 @@ IO25&nbsp;/&nbsp;D2 is <code>j45</code>, and A0&nbsp;/&nbsp;IO36 is <code>a43</c
 mirrored from the earlier version of this guide — if you are holding an old printout, every
 ESP32 hole in it has the wrong row letter.</div>
 <div class="warn"><b>One consequence of the 5 V green lamps, worth knowing.</b> When a green lamp is
-off, its GPIO is released and no current flows, so neither the resistor nor the LED drops any
-voltage and the pin floats up to roughly 3.4–3.8 V, held down only by the LED's leakage. The
-ESP32's absolute maximum on a GPIO is VDD&nbsp;+&nbsp;0.3&nbsp;V = 3.6&nbsp;V. It generally works,
-but if a green pin ever starts misbehaving, this is the first thing to suspect. Configure those five
+off, its GPIO is released and only a tiny leakage current flows. The LED then drops less than when
+lit (roughly 1.8–2.5&nbsp;V rather than ~3&nbsp;V), so the pin sits at VCC (about 4.7–5&nbsp;V) minus
+that: an estimated <b>2.2–3.2&nbsp;V</b>, worked out from the circuit, not measured. That is under the
+ESP32's absolute maximum on a GPIO, VDD&nbsp;+&nbsp;0.3&nbsp;V = 3.6&nbsp;V, and the resistor and
+LED limit any current into the pin to microamps. It works, but if a green pin ever starts
+misbehaving, this is the first thing to suspect. Configure those five
 pins as <b>open-drain outputs</b> so they never drive high into the LED.</div>
 </section>
 
