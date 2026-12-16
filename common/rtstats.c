@@ -68,9 +68,14 @@ static void send_stats(void)
 
 #if (configUSE_TRACE_FACILITY == 1) && (configGENERATE_RUN_TIME_STATS == 1)
 
-/* How many tasks we are prepared to describe. The two boards run about a
- * dozen including the IDF's own (ipc, wifi, tiptap, idle); 24 leaves room. */
+/* How many tasks we are prepared to describe. The two boards run about 18
+ * including the IDF's own (ipc, wifi, tiptap, mqtt, idle); 24 leaves room. */
 #define RT_MAX_TASKS 24
+
+/* Room left in the `rt` line for everything round the task list:
+ * {"t":"rt","dev":"junction","seq":4294967295,"ms":4294967295,"tasks":[]}
+ * is 72 bytes at its longest. */
+#define RT_ENVELOPE_RESERVE 96
 
 /*
  * Build the `tasks` array for the `rt` message from uxTaskGetSystemState().
@@ -96,8 +101,15 @@ static void send_rt(void)
         return;
     }
 
-    char   body[PROTO_RT_LINE_MAX];
+    /* Static, not on the stack: two PROTO_RT_LINE_MAX buffers would take
+     * 4 KB, the whole of this task's stack. Only this task ever calls
+     * send_rt(), so sharing them between calls is safe.
+     * The body is kept RT_ENVELOPE_RESERVE short of the line so that the
+     * envelope proto_encode_rt() wraps round it always fits too. */
+    static char body[PROTO_RT_LINE_MAX - RT_ENVELOPE_RESERVE];
+    static char line[PROTO_RT_LINE_MAX];
     size_t used = 0;
+    body[0] = '\0';   /* an empty list if no task fits */
 
     for (UBaseType_t i = 0; i < n; i++) {
         /* CPU share in per-mille, so it can be printed as a 1-decimal
@@ -133,7 +145,6 @@ static void send_rt(void)
         used += (size_t)w;
     }
 
-    char line[PROTO_RT_LINE_MAX];
     const int len = proto_encode_rt(s_dev, ++s_seq_rt,
                                     (uint32_t)(xTaskGetTickCount() * portTICK_PERIOD_MS),
                                     body, line, sizeof(line));

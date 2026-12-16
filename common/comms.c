@@ -88,8 +88,10 @@ static void write_line(const char *json, size_t len)
 
     /* One write call for the body and one for the newline would let a log
      * line land between them, so the newline is appended into the same call
-     * wherever it fits. */
-    char buf[LINE_BUF + 2];
+     * wherever it fits. Static rather than on the stack, because the caller
+     * may be the stats task already holding an `rt` line; the mutex we hold
+     * makes it ours alone until the write is done. */
+    static char buf[LINE_BUF + 2];
     size_t n = (len > LINE_BUF) ? LINE_BUF : len;
     memcpy(buf, json, n);
     buf[n++] = '\n';

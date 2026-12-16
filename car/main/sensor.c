@@ -57,7 +57,9 @@ static const light_t CH_LAMP[CH_COUNT] = {
 /* -------------------------------------------------------- per-channel state */
 
 typedef struct {
-    uint16_t raw;            /* most recent reading                        */
+    uint16_t raw;            /* median of the last three ADC reads         */
+    uint16_t recent[3];      /* those three reads, oldest overwritten      */
+    uint8_t  recent_next;    /* index in recent[] the next read goes to    */
     uint16_t lo, hi;         /* tracked span of this channel               */
     bool     span_valid;     /* lo/hi have been seeded                     */
 
@@ -88,6 +90,24 @@ void sensor_get_thresholds(uint16_t out[2])
         const chan_t *c = &s_chan[i];
         out[i] = c->span_valid ? (uint16_t)(((uint32_t)c->lo + c->hi) / 2u) : 0u;
     }
+}
+
+/* -------------------------------------------------------------- filtering  */
+
+/*
+ * Median of three. One sample that is wildly wrong -- on the bench a loose
+ * jumper made the red LDR read a full-scale 4095 for single samples -- can
+ * never be the median of three, so it never reaches track_span(). That
+ * matters more than it looks: without this, one spike sets the tracked `hi`
+ * to 4095, the midpoint threshold jumps far above the real lamp, and the
+ * channel reads "dark" for minutes while the span decays back at 2 counts/s.
+ * A real lamp change survives the filter, just one 10 ms sample later.
+ */
+static uint16_t median3(uint16_t a, uint16_t b, uint16_t c)
+{
+    if (a > b) { const uint16_t t = a; a = b; b = t; }
+    if (b > c) { b = c; }
+    return (a > b) ? a : b;
 }
 
 /* ------------------------------------------------------------ calibration  */
@@ -192,7 +212,16 @@ static void sensor_task(void *arg)
             if (adc_oneshot_read(s_adc, ADC_CH[i], &raw) != ESP_OK) {
                 continue;        /* keep the previous value for this tick */
             }
-            c->raw = (uint16_t)((raw < 0) ? 0 : raw);
+            const uint16_t sample = (uint16_t)((raw < 0) ? 0 : raw);
+
+            /* Seed the whole window with the first read, so the filter
+             * starts on a real value rather than the zeros in s_chan. */
+            if (!c->span_valid) {
+                c->recent[0] = c->recent[1] = c->recent[2] = sample;
+            }
+            c->recent[c->recent_next] = sample;
+            c->recent_next = (uint8_t)((c->recent_next + 1u) % 3u);
+            c->raw = median3(c->recent[0], c->recent[1], c->recent[2]);
 
             track_span(c, c->raw, CFG_SENSOR_PERIOD_MS);
 
@@ -215,7 +244,8 @@ static void sensor_task(void *arg)
 
                     /*
                      * Timestamp the edge where it actually happened -- when
-                     * the level first changed -- not now, 50 ms later. The
+                     * the level first changed -- not now, 50 ms later (60:
+                     * the median filter adds one sample). The
                      * model measures cycle lengths from these timestamps, so
                      * a constant 50 ms bias would be harmless but an
                      * inconsistent one would not, and reporting the true
@@ -224,7 +254,8 @@ static void sensor_task(void *arg)
                     const light_event_t ev = {
                         .lamp = CH_LAMP[i],
                         .on   = c->level,
-                        .t_us = now_us - (int64_t)CFG_LDR_DEBOUNCE_MS * 1000,
+                        .t_us = now_us - (int64_t)(CFG_LDR_DEBOUNCE_MS +
+                                                   CFG_SENSOR_PERIOD_MS) * 1000,
                     };
 
                     /* Timeout 0: this task must never block. A full event_q

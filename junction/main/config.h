@@ -88,7 +88,7 @@
 /* Stack sizes in bytes. Measured with uxTaskGetStackHighWaterMark() and
  * reported in the `rt` message; see docs/RESOURCES.md for the measured
  * high-water marks behind these numbers. */
-#define CFG_STACK_COMMS      4096   /* holds a PROTO_RT_LINE_MAX line buffer */
+#define CFG_STACK_COMMS      4096
 #define CFG_STACK_RTSTATS    4096   /* vTaskGetRunTimeStats() needs room     */
 #define CFG_STACK_LIGHTS     3072
 #define CFG_STACK_PEDESTRIAN 2048

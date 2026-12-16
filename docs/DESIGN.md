@@ -97,7 +97,7 @@ One approach is green at a time, in the fixed order **N → E → S → W**, ski
 
 - **Watched approach:** `WATCHED_APPROACH = APP_S` in `car/config.h`. It must be one constant, so the car can be moved to another approach.
 - **Input:** `light_event_t` edges from the two LDRs (which lamp turned on/off, and when).
-- **Thresholds:** self-calibrating. Track the min/max of each channel, set the threshold at the midpoint with about 10% hysteresis, and ignore changes shorter than 50 ms (LDRs respond in tens of ms; room light flickers).
+- **Thresholds:** self-calibrating. Track the min/max of each channel, set the threshold at the midpoint with about 10% hysteresis, and ignore changes shorter than 50 ms (LDRs respond in tens of ms; room light flickers). Each raw reading is first a median of the last three samples, so a single spike (a loose jumper reading 4095) can never stretch the tracked span.
 - **Cycle length:** the time between consecutive green-on events, smoothed with an EWMA, with variance tracked.
 - **Time to green:** `cycle − (now − last_green_on)`, clamped at 0. While green, report green with eta 0. Use the measured green duration too, so the estimate is consistent during green.
 - **Confidence:** 0 until 2 full cycles have been seen, then rising with cycles seen and falling with variance. Reset on a `reset_model` command or the button.
@@ -111,7 +111,7 @@ One approach is green at a time, in the fixed order **N → E → S → W**, ski
 
 ## 7. Protocol
 
-- Newline-delimited JSON over USB serial (UART0, 115200 baud), at most 256 bytes a line. **Exception:** `rt` carries one object per task and is allowed up to 1024 bytes (`PROTO_RT_LINE_MAX`); every other message fits in 256 (`PROTO_LINE_MAX`). UART0 is also the log console: **every protocol line starts with `{`**, and the host ignores all other lines.
+- Newline-delimited JSON over USB serial (UART0, 115200 baud), at most 256 bytes a line. **Exception:** `rt` carries one object per task and is allowed up to 2048 bytes (`PROTO_RT_LINE_MAX`; about 18 tasks at ~70 bytes each); every other message fits in 256 (`PROTO_LINE_MAX`). UART0 is also the log console: **every protocol line starts with `{`**, and the host ignores all other lines.
 - The same JSON goes to MQTT.
 - Every message has `t` (type), `dev` (`junction` or `car`), `seq` and `ms` (uptime).
 - Every host command has an `id`, and the device always replies `ack` with the same `id`, `ok`, and `err` when not ok.
@@ -309,7 +309,7 @@ The team decided to use software timing logs instead of a logic analyser; say so
 - Periodic tasks use **`xTaskDelayUntil()`**, not `vTaskDelayUntil()`. The latter is a backward-compatibility macro that needs `configENABLE_BACKWARD_COMPATIBILITY`, which is off by default in v6.1.
 - `rt` is built from `uxTaskGetSystemState()` rather than the `vTaskGetRunTimeStats()` text the spec names, because the formatted version loses the per-task core and pre-rounds the percentages. Core affinity comes from `xTaskGetCoreID()`, not `TaskStatus_t::xCoreID`, which only exists when `configTASKLIST_INCLUDE_COREID` is set.
 - Pins only in `pins.h`; timings, priorities, cores, stack sizes and queue lengths only in `config.h`.
-- `sdkconfig.defaults` per board: FreeRTOS run-time stats + trace facility on, a 1000 Hz tick (finer timing), and the stack overflow check.
+- `sdkconfig.defaults` per board: FreeRTOS run-time stats + trace facility on, a 1000 Hz tick (finer timing), and the stack overflow check. WiFi config storage in NVS and PHY calibration storage are both off, because any flash write stalls the real-time core as well (the flash cache is shared by both cores).
 - WiFi SSID/password and MQTT user/pass go in a Kconfig menu with **empty defaults**, never committed. Only the broker URI and team name (`glosa`) have defaults, because they are public and the same for all of us.
 - Functions are named `module_action()`, constants `UPPER_CASE`, and the `ESP_LOG` tag is the module name.
 - Every file starts with a comment saying what it does. Every task gets a comment with its priority, core and why.
