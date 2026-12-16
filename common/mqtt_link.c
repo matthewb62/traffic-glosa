@@ -324,7 +324,11 @@ static void on_wifi_event(void *arg, esp_event_base_t base,
          * protocol -- with one line every couple of seconds for the rest of
          * the demo. */
         if (s_retries < CONFIG_GLOSA_WIFI_MAX_RETRY) {
-            ESP_LOGW(TAG, "wifi disconnected, retrying");
+            /* The reason code says why (201 = AP not found, 15 = wrong
+             * password, 8 = AP left), which is the first question asked. */
+            const wifi_event_sta_disconnected_t *d = data;
+            ESP_LOGW(TAG, "wifi disconnected (reason %u), retrying",
+                     (unsigned)d->reason);
         } else if (s_retries == CONFIG_GLOSA_WIFI_MAX_RETRY) {
             ESP_LOGW(TAG, "wifi still down; retrying quietly from here on");
         }

@@ -17,7 +17,7 @@ from typing import Any, Callable, Iterator
 
 # Longest line the devices will send. `rt` is the one message allowed past
 # 256 bytes because it carries an object per task (PROTO_RT_LINE_MAX).
-LINE_MAX = 1024
+LINE_MAX = 2048
 
 # Command names the devices accept, from DESIGN.md section 7. Kept here so the
 # dashboard can refuse to send something no board implements rather than

@@ -27,6 +27,14 @@ CONFIG_FREERTOS_CHECK_STACKOVERFLOW_CANARY=y
 # Both cores used: real-time tasks pinned to core 1, WiFi/comms to core 0.
 CONFIG_FREERTOS_UNICORE=n
 
+# The `load on` hog (priority 1, core 1) deliberately starves core 1's idle
+# task. Left watched, the task watchdog then fires every 5 s, and its handler
+# interrupts core 1 to print a backtrace over the UART with interrupts masked
+# -- ~30 ms during which the lights task cannot run. We measured exactly one
+# missed deadline per watchdog report. The watchdog stays on for core 0's
+# idle task; core 1's deadlines are watched by our own `misses` counter.
+CONFIG_ESP_TASK_WDT_CHECK_IDLE_TASK_CPU1=n
+
 # --- Console --------------------------------------------------------------
 # The protocol shares UART0 with the log console. Keep the default UART
 # console and let common/comms.c route stdio through the UART driver.
@@ -61,6 +69,15 @@ CONFIG_ESP_PHY_CALIBRATION_AND_DATA_STORAGE=n
 # network code, so nothing with a radio in it ever runs on the real-time core.
 CONFIG_MQTT_TASK_CORE_SELECTION_ENABLED=y
 CONFIG_MQTT_USE_CORE_0=y
+
+# lwIP's TCP/IP task ("tiT", priority 18) is unpinned by default, so it could
+# run on core 1 and preempt the real-time task (priority 10) whenever a packet
+# arrived. `rt` showed it as core -1, and the junction's period histogram had
+# ~250 periods 0.5-1.3 ms late. Pinned to core 0 with the rest of the network
+# stack. The FreeRTOS timer task goes there too, so every task in `rt` has a
+# core and nothing we did not put on core 1 can run there.
+CONFIG_LWIP_TCPIP_TASK_AFFINITY_CPU0=y
+CONFIG_FREERTOS_TIMER_TASK_AFFINITY_CPU0=y
 
 # --- GPIO -----------------------------------------------------------------
 # Our ISRs are IRAM_ATTR; placing the GPIO ISR dispatcher in IRAM too keeps
