@@ -9,12 +9,12 @@
  *   5. toggles the timing probe on IO2,
  *   6. pushes a `state` message on change, and at least every 500 ms.
  *
- * Why priority 10 and core 1: a late tick here means a lamp is wrong, which
- * in a real junction means two approaches green at once. Nothing else on the
- * board has a consequence anywhere near that, so it outranks everything, and
- * it sits on core 1 where the WiFi stack -- which runs its own tasks at
- * priority 23 inside the IDF, far above anything we create -- cannot preempt
- * it at all.
+ * Why priority 10 and core 1: a late tick here means a lamp changes late, and
+ * this is the only task with a hard 10 ms deadline. (Lateness can never show
+ * two greens: fsm_outputs() sets every approach red, then lights at most one.)
+ * So it outranks everything we create, and it sits on core 1 where the WiFi
+ * stack -- which runs its own tasks at priority 23 inside the IDF, far above
+ * anything we create -- cannot preempt it at all.
  *
  * Rules this task obeys, from docs/DESIGN.md section 10:
  *   - xTaskDelayUntil(), so the period does not drift with execution time

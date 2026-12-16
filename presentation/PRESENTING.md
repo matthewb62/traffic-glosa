@@ -18,18 +18,27 @@ The 7.5 includes the demo, and the demo is what runs over, so keep to this plan.
    green" is instant in the demo instead of something we wait for.
 4. Press **F** for fullscreen. Check the live slide shows the dashboard.
 
-## The running order (about 6:30–7:30)
+## The running order (about 7:15)
 
 | # | Slide | Time | What to do |
 |---|---|---|---|
 | 1 | Video | 0:00–0:30 | No greeting. Play it. When the title appears, ask "You're stopped at a light. How long until it goes green?", let them guess, then "You can't tell. This car can." |
 | 2 | GLOSA today | 0:30–1:00 | It exists and works, but only where the city connected its lights. |
-| 3 | Ours | 1:00–1:40 | Three cards, then junction memory as the next step. |
-| 4 | What's on the desk | 1:40–2:20 | Violet board runs the junction, orange board is the car. |
-| 5 | **Live demo** | 2:20–6:50 | See below. |
-| 6 | Close | 6:50–7:10 | "You had to guess. Our car learns it, and next time it already knows." |
+| 3 | Ours | 1:00–1:30 | Three cards, then junction memory as the next step. |
+| 4 | What's on the desk | 1:30–2:00 | Violet board runs the junction, orange board is the car. |
+| 5 | Core split | 2:00–2:20 | "Core 1 keeps time, core 0 does the talking." Then "let's show you." |
+| 6 | **Live demo** | 2:20–4:30 | About two minutes. See below. |
+| 7 | Task and priority design | 4:30–5:00 | Back to the demo: Load on didn't move the lights. Walk the four rows top to bottom. |
+| 8 | ISR design | 5:00–5:30 | Back to the demo: what happened between the button press and the walk light. |
+| 9 | Protocol | 5:30–6:00 | Back to the demo: every dashboard number was one of these lines; Broadcast off was a `cmd` with an `ack`. |
+| 10 | Timing evidence | 6:00–6:30 | Back to the demo: the 0 misses with Load on is this counter. Worst case, not average. |
+| 11 | Resource summary | 6:30–7:15 | Back to the demo: the Task stats table. |
+| 12 | Thank you | 7:15 | Close: "You had to guess. Our car learns it, and next time it already knows." Stay here for questions. |
 
-Everything after the close (A0–A7) is for questions only. Don't present it.
+Slides 7–11 are the five the spec requires, so present them; each one starts by
+pointing back at something they saw in the demo (the heading says what). Slide 12
+closes the talk; the two backup slides after it (code quality, pins) are for
+questions only.
 
 ## The demo, in this order
 
@@ -40,11 +49,12 @@ Everything after the close (A0–A7) is for questions only. Don't present it.
 3. **Broadcast off**: the blue link fades, the card says "Learned by the car", and
    the countdown keeps going.
 4. **Engineering tab, Load on**: misses stay at 0. Say the core line here: "Real-time
-   work runs on one core, everything with a radio on the other, so a hog on the
-   lights' core still can't make it late."
+   work runs on one core, everything with a radio on the other, so a load test on
+   the lights' core still can't make it late." Then press **Task stats** so the
+   Resources card fills in.
 
 Say which requirement each moment shows (interrupt, prediction, communication,
-real-time priorities).
+real-time priorities): each one comes back on slides 7–11.
 
 ## Keys
 
@@ -55,7 +65,7 @@ real-time priorities).
 | N | Speaker notes (the script and timing for each slide) |
 | M | Hide the demo moments list on the live slide |
 | L | Reload the live dashboard |
-| B | Hide the "Spec / Ours" labels in the corners |
+| B | Hide the labels in the top-right corners (they name the marking category each slide covers) |
 
 ## If something goes wrong
 

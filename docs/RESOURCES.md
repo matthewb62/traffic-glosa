@@ -3,8 +3,8 @@
 The numbers behind the slides' resource summary and timing evidence, and how
 to reproduce them. Priorities, cores, periods and stack sizes are copied from
 each board's `config.h`. The measured numbers were captured from the real
-boards on 16 Dec 2026 (section 4 says how); the raw lines are in section 5
-and the full sessions are in `host/data/capture-resources*.jsonl`.
+boards on 16 Dec 2026 (section 4 says how); the raw lines every number comes
+from are copied, exactly as the boards sent them, into section 5.
 
 ---
 

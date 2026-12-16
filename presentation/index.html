@@ -25,6 +25,8 @@ html, body { margin: 0; height: 100%; background: #0c0c0d; color: var(--ink); fo
 
 /* type */
 .kicker { font-size: 18px; color: var(--ink-3); letter-spacing: .02em; margin-bottom: 20px; display: flex; gap: 12px; align-items: center; }
+.kicker .seen { color: var(--ink-2); }
+.kicker .seen::before { content: "·"; margin-right: 12px; color: var(--ink-3); }
 .kicker .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
 h1 { font-size: 72px; line-height: 1.06; font-weight: 500; letter-spacing: -1.5px; margin: 0 0 28px; }
 h2 { font-size: 52px; line-height: 1.1; font-weight: 500; letter-spacing: -1px; margin: 0 0 32px; }
@@ -125,10 +127,53 @@ td.m { font-family: var(--mono); color: var(--ink); }
 .step.isr { border-color: rgba(229,72,77,.5); }
 pre.json { font-family: var(--mono); font-size: 17px; line-height: 1.6; color: var(--ink-2); background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 18px 22px; margin: 0; white-space: pre-wrap; }
 pre.json .k { color: var(--ink); }
+pre.json .ky { color: var(--ink-3); }
+pre.json .v { color: var(--ink); }
+pre.json .tt { color: #7ee2a8; }
+pre.json .jn { color: var(--jn); }
+pre.json .car { color: var(--car); }
+pre.json .idp { color: #1a1200; background: var(--amber); border-radius: 5px; padding: 0 4px; }
+pre.json .msg { display: block; padding-left: 14px; margin-left: -14px; border-left: 3px solid var(--line-2); }
+pre.json .msg + .msg { margin-top: 10px; }
+pre.json .from-junction { border-left-color: var(--jn); }
+pre.json .from-car { border-left-color: var(--car); }
+pre.json .from-laptop { border-left-color: var(--ink-3); }
+#s-proto td.m { white-space: nowrap; }
+td .lk { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 10px; vertical-align: 1px; }
+.lk.usb { background: var(--ink-2); } .lk.mqtt { background: #7ee2a8; } .lk.esp { background: var(--accent); }
 
 
 /* colour-coding: junction violet, car orange (slide 5 and the pins slide) */
 :root { --jn: #a78bfa; --car: #f0a35e; }
+/* slide 5: the core split */
+#s-arch .ar-intro { font-size: 26px; margin: 0 0 26px; }
+#s-arch .ar-units { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; }
+#s-arch .ar-name { display: flex; align-items: baseline; gap: 14px; margin: 0 0 14px 6px; }
+#s-arch .ar-name b { font-size: 30px; color: inherit; }
+#s-arch .ar-name span { font-size: 20px; color: var(--ink-3); }
+#s-arch .jn { color: var(--jn); }
+#s-arch .car { color: var(--car); }
+#s-arch .ar-chip { position: relative; display: grid; grid-template-columns: 1fr 1fr; border: 2px solid currentColor; border-radius: 20px; background: color-mix(in srgb, currentColor 7%, transparent); }
+#s-arch .ar-chip::before, #s-arch .ar-chip::after { content: ""; position: absolute; left: 36px; right: 36px; height: 12px; background: repeating-linear-gradient(90deg, currentColor 0 8px, transparent 8px 30px); opacity: .55; }
+#s-arch .ar-chip::before { top: -14px; }
+#s-arch .ar-chip::after { bottom: -14px; }
+#s-arch .ar-half { padding: 24px 28px 22px; }
+#s-arch .ar-half.c0 { border-left: 2px dashed color-mix(in srgb, currentColor 45%, transparent); }
+#s-arch .ar-cap { display: flex; align-items: center; gap: 10px; font-size: 21px; font-weight: 500; margin-bottom: 10px; }
+#s-arch .ar-cap svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; flex: none; }
+#s-arch .c1 .ar-cap { color: var(--accent); }
+#s-arch .c0 .ar-cap { color: var(--ink-2); }
+#s-arch .ar-half ul { list-style: none; margin: 0; padding: 0; }
+#s-arch .ar-half li { font-size: 27px; line-height: 1.6; color: var(--ink); }
+#s-arch .ar-half li i { font-style: normal; color: var(--ink-3); }
+#s-arch .ar-whyh { font-size: 20px; color: var(--ink-3); margin: 34px 0 4px; }
+#s-arch .ar-why { margin-top: 0; }
+#s-arch .ar-why text { font-family: var(--sans); }
+#s-arch .ar-row { font-size: 22px; fill: var(--ink); font-weight: 500; }
+#s-arch .ar-sub { font-size: 17px; fill: var(--ink-3); }
+#s-arch .ar-wtxt { font-size: 17px; fill: #2b1d05; font-weight: 500; }
+#s-arch .ar-late { font-size: 18px; fill: var(--red); font-weight: 500; }
+
 ul.ticks, ul.crosses { list-style: none; padding: 0; margin: 0; }
 ul.ticks li, ul.crosses li { font-size: 24px; padding-left: 36px; position: relative; margin-bottom: 14px; }
 ul.ticks li::before { content: "✓"; position: absolute; left: 0; color: var(--green); }
@@ -154,32 +199,83 @@ table.compare td.no { color: var(--ink-3); }
 body.nolabels .label { display: none; }
 
 /* priority slide */
-.prio { display: grid; grid-template-columns: 520px 1fr; gap: 24px; flex: 1; min-height: 0; }
-.ladder { padding: 20px 24px; display: flex; flex-direction: column; }
-.lh, .rung { display: grid; grid-template-columns: 44px 1fr 1fr; gap: 12px; align-items: center; }
-.lh { font-size: 14px; color: var(--ink-3); padding-bottom: 8px; border-bottom: 1px solid var(--line-2); }
-.rung { height: 44px; border-bottom: 1px solid var(--line); }
-.rung.brk { border-bottom: 1px dashed var(--line-2); }
-.rung .n { font-family: var(--mono); font-size: 18px; color: var(--ink-3); text-align: right; }
-.t { font-style: normal; display: inline-block; font-family: var(--mono); font-size: 16px; padding: 5px 10px; border-radius: 8px; background: var(--raised); color: var(--ink); cursor: default; transition: background .15s var(--ease); }
-.t:hover { background: #2e3034; }
-.t.rt { background: rgba(74,144,226,.18); box-shadow: inset 0 0 0 1px rgba(74,144,226,.5); }
-.t.hog { color: var(--amber); }
-.t.sys { color: var(--ink-3); }
-.why { margin-top: auto; padding-top: 14px; font-size: 17px; line-height: 1.45; color: var(--ink-2); min-height: 78px; }
-.sim { padding: 20px 24px; display: flex; flex-direction: column; }
-.simbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
-.simbar .chip { height: 34px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--line-2); background: var(--raised); color: var(--ink); font: 400 15px var(--sans); cursor: pointer; }
-.simbar .chip.on { border-color: var(--amber); color: var(--amber); }
-.ui-l { font-size: 15px; color: var(--ink-2); display: flex; gap: 8px; align-items: center; margin-left: auto; }
-.ui-l input { accent-color: var(--accent); width: 140px; }
-.ui-l b { font-family: var(--mono); min-width: 22px; }
-.simout { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; }
-#simNote { font-size: 18px; }
-.big2 { font-size: 26px; color: var(--ink); }
-.big2.bad { color: var(--red); }
-.big2.warn { color: var(--amber); }
-#gantt text { font-family: var(--mono); font-size: 14px; fill: var(--ink-3); }
+.prio { display: grid; grid-template-columns: 560px 1fr; gap: 24px; flex: 1; min-height: 0; }
+.ladder { padding: 22px 26px; display: flex; flex-direction: column; }
+.sim { padding: 22px 26px; display: flex; flex-direction: column; }
+/* slide 12: close */
+#s-close .cl { flex: 1; display: flex; flex-direction: column; justify-content: center; }
+#s-close .cl h1 { margin: 0; }
+#s-close .cl .big { color: var(--ink-2); margin-top: 10px; }
+#s-close .cl-who { font-size: 22px; margin-top: 40px; }
+
+/* slide 11: resources */
+#s-res .rs-tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; }
+#s-res .rt2 { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 10px 22px; }
+#s-res .rt2 b { display: block; font-size: 32px; font-weight: 500; color: var(--ink); line-height: 1.15; }
+#s-res .rt2 span { font-size: 18px; color: var(--ink-2); }
+#s-res .rt2.good b { color: var(--green); text-shadow: 0 0 24px rgba(48,198,106,.4); }
+#s-res .rs-main { display: grid; grid-template-columns: 2.25fr 1fr; gap: 24px; margin-top: 16px; flex: 1; min-height: 0; margin-bottom: 30px; }
+#s-res .rs-stack, #s-res .rs-mem { padding: 16px 26px; display: flex; flex-direction: column; }
+#s-res .rs-h { font-size: 19px; color: var(--ink); margin-bottom: 8px; }
+#s-res .rs-h span { color: var(--ink-3); font-size: 16px; }
+#s-res .sr { display: grid; grid-template-columns: 230px 62px 150px 1fr 118px 150px; gap: 12px; align-items: center; height: 29px; }
+#s-res .sr.hd { height: auto; padding-bottom: 6px; border-bottom: 1px solid var(--line-2); margin-bottom: 4px; font-size: 14px; color: var(--ink-3); }
+#s-res .sp { font-family: var(--mono); font-size: 17px; color: var(--ink); text-align: center; }
+#s-res .sper { font-size: 16px; color: var(--ink-2); white-space: nowrap; }
+#s-res .sc { font-family: var(--mono); font-size: 16px; color: var(--ink-2); text-align: right; white-space: nowrap; }
+#s-res .sc b { color: var(--green); font-weight: 500; }
+#s-res .sidf { font-size: 15px; color: var(--ink-3); }
+#s-res .sr.idle { border-top: 1px dashed var(--line-2); margin-top: 4px; }
+#s-res .sub { font-size: 15px; font-weight: 500; margin: 6px 0 0; }
+#s-res .sub span { font-weight: 400; color: var(--ink-3); }
+#s-res .sub.jn { color: var(--jn); margin-top: 4px; } #s-res .sub.car { color: var(--car); }
+#s-res .sn { font-size: 17px; color: var(--ink-2); white-space: nowrap; }
+#s-res .sr.star .sn { color: var(--ink); font-weight: 600; }
+#s-res .st2 { display: block; height: 17px; border-radius: 6px; border: 1.5px solid var(--line-2); overflow: hidden; }
+#s-res .su2 { display: block; height: 100%; }
+#s-res .c1 .su2 { background: #9cc3f0; } #s-res .c1.star .su2 { background: var(--accent); }
+#s-res .c0 .su2 { background: #5b5d63; } #s-res .tst .su2 { background: var(--amber); }
+#s-res .sv { font-family: var(--mono); font-size: 15px; color: var(--ink-3); text-align: right; white-space: nowrap; }
+#s-res .g { margin-bottom: 18px; }
+#s-res .gh { display: flex; justify-content: space-between; align-items: baseline; }
+#s-res .gh b { font-size: 21px; font-weight: 500; color: var(--ink); }
+#s-res .gh span { font-family: var(--mono); font-size: 24px; color: var(--ink); }
+#s-res .gt { height: 16px; border-radius: 8px; background: var(--raised); margin: 6px 0 5px; overflow: hidden; }
+#s-res .gt span { display: block; height: 100%; background: var(--accent); border-radius: 8px; }
+#s-res .gs { font-size: 15px; color: var(--ink-3); }
+#s-res .rs-note { margin: auto 0 0; font-size: 16px; color: var(--ink-2); line-height: 1.4; }
+#s-prio .lh2 { font-size: 19px; color: var(--ink); margin-bottom: 14px; }
+#s-prio .lh2 span { color: var(--ink-3); font-size: 16px; }
+#s-prio .bars { display: flex; flex-direction: column; gap: 15px; }
+#s-prio .br { display: grid; grid-template-columns: 264px 1fr 30px; gap: 12px; align-items: center; cursor: default; }
+#s-prio .bn { font-size: 21px; color: var(--ink-2); }
+#s-prio .bt { height: 30px; }
+#s-prio .bf { display: block; height: 100%; border-radius: 6px; }
+#s-prio .bv { font-family: var(--mono); font-size: 21px; color: var(--ink-2); text-align: right; }
+#s-prio .c1 .bf { background: #9cc3f0; }
+#s-prio .c1.star .bf { background: var(--accent); }
+#s-prio .c1.star .bn, #s-prio .c1.star .bv { color: var(--ink); font-weight: 600; }
+#s-prio .c0 .bf { background: #5b5d63; }
+#s-prio .tst .bf { background: var(--amber); }
+#s-prio .br:hover .bn { color: var(--ink); }
+#s-prio .sysnote { margin-top: 16px; padding-top: 12px; border-top: 1px dashed var(--line-2); font-size: 16px; color: var(--ink-3); line-height: 1.4; }
+#s-prio .legend, #s-prio .tkey { display: flex; gap: 18px; flex-wrap: wrap; font-size: 15px; color: var(--ink-2); }
+#s-prio .legend { margin-top: 12px; }
+#s-prio .sw { display: inline-block; width: 14px; height: 14px; border-radius: 4px; margin-right: 7px; vertical-align: -2px; }
+#s-prio .sw.c1 { background: var(--accent); }
+#s-prio .sw.c0 { background: #5b5d63; }
+#s-prio .sw.tst { background: var(--amber); }
+#s-prio .why { margin-top: auto; padding-top: 12px; font-size: 16px; line-height: 1.45; color: var(--ink-2); min-height: 70px; }
+#s-prio .why .code { font-family: var(--mono); font-size: 14px; color: var(--ink-3); }
+#s-prio .sim-what { font-size: 20px; color: var(--ink-2); margin: 0 0 10px; }
+#s-prio .sim-what b { color: var(--ink); font-weight: 500; }
+#s-prio .tkey { margin-bottom: 14px; }
+#s-prio .tl text { font-family: var(--sans); }
+#s-prio .tl .rt { font-size: 23px; fill: var(--ink); font-weight: 500; }
+#s-prio .tl .rs { font-size: 17px; fill: var(--ink-3); }
+#s-prio .tl .rp { font-size: 16px; fill: var(--ink-2); }
+#s-prio .tl .vok { font-size: 21px; fill: var(--green); font-weight: 500; }
+#s-prio .tl .vbad { font-size: 21px; fill: var(--red); font-weight: 500; }
 .pts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; margin-top: 24px; }
 .pt { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 32px 28px; }
 .pt b { display: block; font-size: 30px; font-weight: 500; line-height: 1.2; margin-bottom: 14px; }
@@ -193,7 +289,7 @@ body.nolabels .label { display: none; }
 .nextcard .pins { position: absolute; right: 40px; top: 50%; transform: translateY(-50%); width: 360px; }
 
 /* ---- colour + depth pass ---- */
-.card, .pt, .co, .tc, .su, .st { box-shadow: 0 24px 48px -24px rgba(0,0,0,.8), 0 0 0 1px rgba(255,255,255,.03); }
+.card, .pt, .co, .tn, .su, .st { box-shadow: 0 24px 48px -24px rgba(0,0,0,.8), 0 0 0 1px rgba(255,255,255,.03); }
 .slide:nth-of-type(3n) .kicker .dot { background: var(--red); box-shadow: 0 0 12px var(--red); }
 .slide:nth-of-type(3n+1) .kicker .dot { background: var(--amber); box-shadow: 0 0 12px var(--amber); }
 .slide:nth-of-type(3n+2) .kicker .dot { background: var(--green); box-shadow: 0 0 12px var(--green); }
@@ -209,19 +305,37 @@ body.nolabels .label { display: none; }
 .st.amber { border-color: rgba(245,166,35,.35); } .st.amber i { background: var(--amber); color: #1a1200; } .st.amber .k { color: var(--amber); }
 .st.green { border-color: rgba(48,198,106,.45); box-shadow: 0 0 32px -8px rgba(48,198,106,.35), 0 24px 48px -24px rgba(0,0,0,.8); }
 .st.green i { background: var(--green); color: #00150a; } .st.green .k { color: var(--green); }
-.tbar { display: flex; gap: 4px; height: 14px; margin-top: 34px; }
-.tbar .seg { border-radius: 7px; } .seg.red { background: var(--red); box-shadow: 0 0 14px var(--red); } .seg.amber { background: var(--amber); opacity: .85; } .seg.green { background: var(--green); opacity: .85; }
-.tlab { display: flex; justify-content: space-between; font-size: 17px; margin-top: 10px; }
 .callouts { gap: 24px; margin-top: auto; margin-bottom: 36px; }
+.tl8 { margin-top: 64px; }
+.tl8cap { font-size: 18px; color: var(--ink-3); margin-bottom: 10px; }
+.tl8row { display: flex; gap: 6px; }
+.sg { font-size: 19px; color: var(--ink-2); line-height: 1.3; padding-right: 14px; }
+.sg .bar { display: block; height: 14px; border-radius: 7px; margin-bottom: 10px; }
+.sg b { display: block; font-weight: 500; }
+.sg.red .bar { background: var(--red); box-shadow: 0 0 14px var(--red); } .sg.red b { color: var(--red); }
+.sg.amber .bar { background: var(--amber); opacity: .85; } .sg.amber b { color: var(--amber); }
+.sg.green .bar { background: var(--green); opacity: .85; } .sg.green b { color: var(--green); }
+.sg.later .bar { background: repeating-linear-gradient(90deg, var(--line-2) 0 10px, transparent 10px 18px); } .sg.later b { color: var(--ink); }
 .co { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; font-size: 21px; line-height: 1.45; color: var(--ink-2); }
 .co b { display: block; color: var(--ink); font-size: 24px; font-weight: 500; margin-bottom: 6px; }
-.tgrid { display: grid; grid-template-columns: 1fr 1.25fr; gap: 32px; flex: 1; margin-bottom: 36px; align-items: stretch; }
-.tcards { display: flex; flex-direction: column; gap: 16px; }
-.tc { flex: 1; background: var(--surface); border: 1px solid var(--line); border-left: 4px solid; border-radius: 14px; padding: 18px 24px; font-size: 19px; line-height: 1.4; color: var(--ink-2); }
-.tc b { display: block; color: var(--ink); font-size: 23px; font-weight: 500; margin-bottom: 4px; }
-.tc.green { border-left-color: var(--green); } .tc.amber { border-left-color: var(--amber); } .tc.red { border-left-color: var(--red); }
-.tgrid table { font-size: 22px; align-self: center; }
-.tgrid table td, .tgrid table th { padding-top: 16px; padding-bottom: 16px; }
+.tv { display: grid; grid-template-columns: 1fr 380px; gap: 28px; flex: 1; min-height: 0; }
+.tvc { padding: 22px 26px 10px; display: flex; flex-direction: column; }
+.tv-what { font-size: 19px; color: var(--ink-2); margin: 0 0 6px; }
+.tv-what b { color: var(--ink); font-weight: 500; }
+.tchart text { font-family: var(--sans); }
+.tchart .ax { font-size: 18px; fill: var(--ink-3); font-family: var(--mono); }
+.tchart .lb { font-size: 19px; fill: var(--ink-2); }
+.tchart .ph { font-size: 18px; fill: var(--ink); }
+.tchart .ck { font-size: 17px; fill: var(--green); }
+.tv-nums { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+.tn { flex: 1; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 12px 20px; display: flex; flex-direction: column; justify-content: center; }
+.tn b { font-size: 36px; font-weight: 500; color: var(--ink); line-height: 1.1; }
+.tn span { font-size: 17px; color: var(--ink-2); line-height: 1.35; margin-top: 4px; }
+.tn.good b { color: var(--green); text-shadow: 0 0 24px rgba(48,198,106,.4); }
+.tn.car { flex: 0.8; border-color: rgba(240,163,94,.35); }
+.tn.car b { font-size: 24px; color: var(--car); }
+.tv-fix { margin: 18px 0 26px; font-size: 20px; color: var(--ink-2); line-height: 1.45; }
+.tv-fix b { color: var(--ink); font-weight: 500; }
 .cq { display: grid; grid-template-columns: 1fr 1.1fr; gap: 32px; flex: 1; margin-bottom: 36px; }
 .hero { background: radial-gradient(120% 90% at 0% 0%, rgba(48,198,106,.16), transparent 60%), var(--surface); border: 1px solid rgba(48,198,106,.35); border-radius: 18px; padding: 40px; display: flex; flex-direction: column; justify-content: center; }
 .hero .num { font-size: 120px; font-weight: 500; letter-spacing: -.03em; line-height: 1; color: var(--green); text-shadow: 0 0 40px rgba(48,198,106,.35); }
@@ -239,12 +353,9 @@ pre.json { font-size: 19px; line-height: 1.55; padding: 28px; }
 .fill table td, .fill table th { padding-top: 15px; padding-bottom: 15px; }
 .fill pre.json { font-size: 21px; }
 .isr2 { margin-top: 28px; }
-.st { padding: 44px 26px 36px; min-height: 250px; }
+.st { padding: 48px 26px 36px; min-height: 300px; }
 .st h3 { font-size: 31px; }
 .st p { font-size: 20px; }
-.bigline { margin: -20px 0 32px; font-size: 24px; color: var(--ink-2); }
-.bigline b { color: var(--green); font-weight: 500; font-size: 30px; margin-right: 10px; text-shadow: 0 0 24px rgba(48,198,106,.4); }
-.tgrid { margin-bottom: 28px; }
 /* notes + nav */
 .print-only { display: none; }
 #notes { position: fixed; left: 0; right: 0; bottom: 0; max-height: 34vh; overflow: auto; background: rgba(12,12,13,.94); border-top: 1px solid var(--line-2); padding: 16px 28px 20px; font-size: 17px; line-height: 1.55; color: var(--ink-2); display: none; z-index: 10; }
@@ -276,19 +387,20 @@ body.notes #notes { display: block; }
 <body>
 <div id="viewport"><div id="stage">
 
-<!-- 1 · cold open: the video ------------------------------------------- -->
-<section class="slide" data-label="ours|Ours · opening, not in spec" id="s-video" data-notes="<b>0:00–0:30.</b> No greeting. Press play and let it run in silence. When it ends and the title fades in, ask: &ldquo;Quick one. You&#39;re stopped at a light. How long until it goes green?&rdquo; // let them guess // &ldquo;You can&#39;t tell. This car can.&rdquo; Then next slide.">
+<!-- 1 · cold open: the video ------------------------------------------ -->
+<section class="slide" data-label="ours|Innovation · the problem" id="s-video" data-notes="<b>0:00–0:30.</b> No greeting. Press play and let it run in silence. When it ends and the title fades in, ask: &ldquo;Quick one. You&#39;re stopped at a light. How long until it goes green?&rdquo; // let them guess // &ldquo;You can&#39;t tell. This car can.&rdquo; Then next slide.">
   <video id="intro" src="glosa_demo_final.mp4" playsinline preload="auto"></video>
   <img class="print-only" src="video-end.jpg" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.32">
   <div class="play">Click or press P to play</div>
   <div class="over">
     <h1>Green in 3.5 s.<br>Ease to 31 km/h.</h1>
     <p class="big" style="color:var(--ink)">What if every car knew that, at every junction?</p>
+    <p class="muted" style="font-size:20px;margin-top:28px">Matthew · Luca · TJ &nbsp;·&nbsp; github.com/matthewb62/traffic-glosa</p>
   </div>
 </section>
 
-<!-- 3 · the idea ------------------------------------------------------- -->
-<section class="slide" data-label="ours|Ours · innovation 25%" id="s-idea" data-notes="<b>0:30–1:00.</b> &ldquo;This already exists. It's called GLOSA, Green Light Optimal Speed Advisory, and car makers sell it. // It's genuinely useful: a countdown to green, a speed to drive at, less braking. // But it only works where the city has connected its traffic lights to the internet. And most junctions aren't.&rdquo;">
+<!-- 2 · GLOSA today --------------------------------------------------- -->
+<section class="slide" data-label="ours|Innovation · what exists today" id="s-idea" data-notes="<b>0:30–1:00.</b> &ldquo;This already exists. It's called GLOSA, Green Light Optimal Speed Advisory, and car makers sell it. // It's genuinely useful: a countdown to green, a speed to drive at, less braking. // But it only works where the city has connected its traffic lights to the internet. And most junctions aren't.&rdquo; If asked how a real car would see the lights: its forward camera, which many cars already use to recognise signals. Our two light sensors stand in for it on the bench. The model only needs the times red and green came on, so it doesn&#39;t care where they come from. Two sentences, then move on.">
   <div class="kicker"><span class="dot"></span>It already exists</div>
   <h2>GLOSA: Green Light Optimal Speed Advisory</h2>
   <div class="grid2" style="gap:40px;margin-top:4px">
@@ -314,7 +426,8 @@ body.notes #notes { display: block; }
   <div class="foot"><span>Car makers sell it today; Audi was first</span><span>2</span></div>
 </section>
 
-<section class="slide" data-label="ours|Ours · innovation 25%" id="s-ours" data-notes="<b>1:00–1:40.</b> &ldquo;So here's what we changed. // Ours doesn't need the city at all. It watches the lights with two light sensors and learns the cycle itself. // And where a junction <i>does</i> broadcast, it uses that, and if the broadcast stops, it carries on from what it learned.&rdquo; Point at the last row: it also knows when it doesn't know. Then the strip along the bottom, one breath: &ldquo;Drivers, buses, cyclists. // And the next step: save every junction it learns by location, so next time the car already knows.&rdquo;">
+<!-- 3 · ours ---------------------------------------------------------- -->
+<section class="slide" data-label="ours|Innovation · what we changed" id="s-ours" data-notes="<b>1:00–1:30.</b> &ldquo;So here's what we changed. // Ours doesn't need the city at all. It watches the lights with two light sensors and learns the cycle itself. // And where a junction <i>does</i> broadcast, it uses that, and if the broadcast stops, it carries on from what it learned.&rdquo; Point at the last row: it also knows when it doesn't know. Then the strip along the bottom, one breath: &ldquo;Drivers, buses, cyclists. // And the next step: save every junction it learns by location, so next time the car already knows.&rdquo;">
   <div class="kicker"><span class="dot"></span>What we changed</div>
   <h2>Ours learns the junction by watching it</h2>
   <div class="pts">
@@ -335,8 +448,8 @@ body.notes #notes { display: block; }
   <div class="foot"><span>Shown live in the demo: broadcast off, the countdown keeps going</span><span>3</span></div>
 </section>
 
-<!-- 5 · bird's-eye wiring --------------------------------------------- -->
-<section class="slide" data-label="ours|Ours · friend's pre-wiring slide" id="s-wiring" data-notes="<b>1:40–2:20.</b> &ldquo;Here's what's on our desk, from above. // Two ESP32s. The <b>violet</b> one is the junction: it runs all four traffic lights and the pedestrian crossing. // The <b>orange</b> one is the car. It has two light sensors sitting on the South lights. That's all it sees, and from that it learns when green is coming. // The junction can also broadcast its timing to the car. That's the dotted line.&rdquo; Pins are on a reference slide if they ask.">
+<!-- 4 · what is on the desk ------------------------------------------- -->
+<section class="slide" data-label="ours|Planning and design · the hardware" id="s-wiring" data-notes="<b>1:30–2:00.</b> &ldquo;Here's what's on our desk, from above. // Two ESP32s. The <b>violet</b> one is the junction: it runs all four traffic lights and the pedestrian crossing. // The <b>orange</b> one is the car. It has two light sensors sitting on the South lights. That's all it sees, and from that it learns when green is coming. // The junction can also broadcast its timing to the car. That's the dotted line.&rdquo; Pins are on a reference slide if they ask.">
   <div class="kicker"><span class="dot"></span>What's on the desk</div>
   <h2 style="margin-bottom:8px">Two ESP32s: one <span style="color:var(--car)">rides in the car</span>, one <span style="color:var(--jn)">runs the junction</span></h2>
   <svg class="diag" viewBox="0 0 1408 640" style="flex:1;width:100%">
@@ -416,8 +529,34 @@ body.notes #notes { display: block; }
   <div class="foot"><span>Pins and wiring detail: reference slides</span><span>4</span></div>
 </section>
 
-<!-- 7 · live demo ------------------------------------------------------ -->
-<section class="slide" data-label="spec|Spec · demonstration 15%" id="s-live" data-notes="<b>2:20–6:50, live.</b> Before the interview: start the boards 5+ minutes early so the car has already learned the junction. Camera on the boards too. Say which requirement each moment meets. <b>1</b> Press the crossing button first: ISR → task → crossing. Nothing happens until the phase ends, so <b>2</b> talk through the car&#39;s countdown while you wait: learned from two light sensors, arriving on green. <b>3</b> Broadcast off: link fades, &ldquo;Learned by the car&rdquo;, the countdown keeps going. <b>4</b> Engineering tab, Load on: misses stay 0. Say the core line here: &ldquo;Real-time work runs on one core, everything with a radio on the other, so a hog on the lights&#39; core still can&#39;t make it late.&rdquo; Press M to hide this list.">
+<!-- 5 · how it fits: the core split ----------------------------------- -->
+<section class="slide" data-label="spec|Stretch goal · core split, and why" id="s-arch" data-notes="<b>2:00–2:20.</b> &ldquo;Each ESP32 chip has two cores, and both boards split their work the same way. // Core 1 keeps time: the jobs that must never be late, like the lights. // Core 0 does the talking: WiFi, the cloud and the laptop.&rdquo; Point at the strip: &ldquo;On one core, WiFi would get in the way and a lamp change would come late. On two, the lights never wait. // So WiFi, the broker or the laptop can drop and the lights don&#39;t notice. Let&#39;s show you.&rdquo; Priorities and how often each job runs are on slides 7 and 11. Next slide is live. Real-time implementation is 20%, so this line matters: come back to it on the required slides after the demo.">
+  <div class="kicker"><span class="dot"></span>How it fits together</div>
+  <h2 style="margin-bottom:8px">Core 1 keeps time. Core 0 does the talking.</h2>
+  <p class="ar-intro">Each ESP32 chip has <b>two cores</b>. Both boards split their work the same way.</p>
+  <div class="ar-units">
+    <div class="ar-unit jn">
+      <div class="ar-name"><b>Junction</b><span>runs the lights</span></div>
+      <div class="ar-chip">
+        <div class="ar-half c1"><div class="ar-cap"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Core 1 · keeps time</div><ul><li>Lights</li><li>Crossing button</li><li><i>Load test</i></li></ul></div>
+        <div class="ar-half c0"><div class="ar-cap"><svg viewBox="0 0 24 24"><path d="M2.5 9.5a13.5 13.5 0 0 1 19 0"/><path d="M5.5 13a9 9 0 0 1 13 0"/><path d="M8.5 16.3a4.6 4.6 0 0 1 7 0"/><circle cx="12" cy="19.5" r="1.2" fill="currentColor"/></svg>Core 0 · does the talking</div><ul><li>WiFi and the cloud</li><li>Laptop, over USB</li><li>Broadcast to the car</li></ul></div>
+      </div>
+    </div>
+    <div class="ar-unit car">
+      <div class="ar-name"><b>Car</b><span>watches the lights</span></div>
+      <div class="ar-chip">
+        <div class="ar-half c1"><div class="ar-cap"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Core 1 · keeps time</div><ul><li>Light sensors</li><li>Prediction</li><li>LEDs and buzzer</li></ul></div>
+        <div class="ar-half c0"><div class="ar-cap"><svg viewBox="0 0 24 24"><path d="M2.5 9.5a13.5 13.5 0 0 1 19 0"/><path d="M5.5 13a9 9 0 0 1 13 0"/><path d="M8.5 16.3a4.6 4.6 0 0 1 7 0"/><circle cx="12" cy="19.5" r="1.2" fill="currentColor"/></svg>Core 0 · does the talking</div><ul><li>WiFi and the cloud</li><li>Laptop, over USB</li></ul></div>
+      </div>
+    </div>
+  </div>
+  <p class="ar-whyh">Why split them?</p>
+  <svg class="ar-why" viewBox="0 0 1408 244" width="100%"><text x="0" y="46" class="ar-row">One core</text><text x="0" y="68" class="ar-sub">WiFi gets in the way</text><rect x="206" y="18" width="1129" height="48" rx="10" fill="var(--surface)" stroke="var(--line-2)"/><path d="M252.0 16 l-7 -10 h14 z" fill="var(--ink-3)"/><path d="M448.0 16 l-7 -10 h14 z" fill="var(--ink-3)"/><path d="M644.0 16 l-7 -10 h14 z" fill="var(--ink-3)"/><path d="M840.0 16 l-7 -10 h14 z" fill="var(--ink-3)"/><path d="M1036.0 16 l-7 -10 h14 z" fill="var(--ink-3)"/><path d="M1232.0 16 l-7 -10 h14 z" fill="var(--ink-3)"/><rect x="230" y="24" width="44" height="36" rx="5" fill="var(--accent)"/><rect x="556" y="24" width="44" height="36" rx="5" fill="var(--accent)"/><text x="578.0" y="86" text-anchor="middle" class="ar-late">late</text><rect x="622" y="24" width="44" height="36" rx="5" fill="var(--accent)"/><rect x="818" y="24" width="44" height="36" rx="5" fill="var(--accent)"/><rect x="1014" y="24" width="44" height="36" rx="5" fill="var(--accent)"/><rect x="1210" y="24" width="44" height="36" rx="5" fill="var(--accent)"/><rect x="396" y="24" width="160" height="36" rx="5" fill="var(--amber)"/><text x="410" y="48.0" class="ar-wtxt">WiFi</text><text x="0" y="134" class="ar-row">Two cores</text><text x="0" y="156" class="ar-sub">lights never wait</text><rect x="206" y="108" width="1129" height="38" rx="10" fill="var(--surface)" stroke="var(--line-2)"/><path d="M252.0 106 l-7 -10 h14 z" fill="var(--ink-3)"/><path d="M448.0 106 l-7 -10 h14 z" fill="var(--ink-3)"/><path d="M644.0 106 l-7 -10 h14 z" fill="var(--ink-3)"/><path d="M840.0 106 l-7 -10 h14 z" fill="var(--ink-3)"/><path d="M1036.0 106 l-7 -10 h14 z" fill="var(--ink-3)"/><path d="M1232.0 106 l-7 -10 h14 z" fill="var(--ink-3)"/><rect x="230" y="112" width="44" height="30" rx="5" fill="var(--accent)"/><rect x="426" y="112" width="44" height="30" rx="5" fill="var(--accent)"/><rect x="622" y="112" width="44" height="30" rx="5" fill="var(--accent)"/><rect x="818" y="112" width="44" height="30" rx="5" fill="var(--accent)"/><rect x="1014" y="112" width="44" height="30" rx="5" fill="var(--accent)"/><rect x="1210" y="112" width="44" height="30" rx="5" fill="var(--accent)"/><text x="1268" y="133" class="ar-sub">core 1</text><rect x="206" y="150" width="1129" height="38" rx="10" fill="var(--surface)" stroke="var(--line-2)"/><rect x="396" y="154" width="160" height="30" rx="5" fill="var(--amber)"/><text x="410" y="175.0" class="ar-wtxt">WiFi</text><text x="1268" y="175" class="ar-sub">core 0</text><line x1="206" y1="210" x2="1353" y2="210" stroke="var(--ink-3)" stroke-width="1.5"/><path d="M1361 210 l-12 -6 v12 z" fill="var(--ink-3)"/><line x1="252.0" y1="204" x2="252.0" y2="216" stroke="var(--ink-3)" stroke-width="1.5"/><line x1="448.0" y1="204" x2="448.0" y2="216" stroke="var(--ink-3)" stroke-width="1.5"/><line x1="644.0" y1="204" x2="644.0" y2="216" stroke="var(--ink-3)" stroke-width="1.5"/><line x1="840.0" y1="204" x2="840.0" y2="216" stroke="var(--ink-3)" stroke-width="1.5"/><line x1="1036.0" y1="204" x2="1036.0" y2="216" stroke="var(--ink-3)" stroke-width="1.5"/><line x1="1232.0" y1="204" x2="1232.0" y2="216" stroke="var(--ink-3)" stroke-width="1.5"/><text x="350.0" y="236" text-anchor="middle" class="ar-sub">10 ms</text><text x="1371" y="216" class="ar-sub">time</text></svg>
+  <div class="foot"><span>Priorities and how often each job runs: slides 7 and 11</span><span>5</span></div>
+</section>
+
+<!-- 6 · live demo ----------------------------------------------------- -->
+<section class="slide" data-label="spec|Project demonstration" id="s-live" data-notes="<b>2:20–4:30, live. Keep it to about two minutes.</b> Before the interview: start the boards 5+ minutes early so the car has already learned the junction. Camera on the boards too. Say which requirement each moment meets: each one comes back on one of the next five slides, so name it as it happens. <b>1</b> Press the crossing button first: ISR → task → crossing. Nothing happens until the phase ends, so <b>2</b> talk through the car&#39;s countdown while you wait: learned from two light sensors, arriving on green. <b>3</b> Broadcast off: link fades, &ldquo;Learned by the car&rdquo;, the countdown keeps going. <b>4</b> Engineering tab, Load on: misses stay 0. Press Task stats too, so the Resources card fills in for the resource slide later. Say the core line here: &ldquo;Real-time work runs on one core, everything with a radio on the other, so a load test on the lights&#39; core still can&#39;t make it late.&rdquo; If running long, drop moment 3 and say it in a sentence. Press M to hide this list.">
   <iframe id="live" title="Live dashboard" data-src="http://localhost:8000/"></iframe>
   <img class="print-only" src="dashboard.png" alt="The live dashboard during the demo" style="position:absolute;inset:0;width:100%;height:100%">
   <div id="liveOff" style="display:none">
@@ -434,211 +573,167 @@ body.notes #notes { display: block; }
       <li>Press the crossing button (ISR → task)</li>
       <li>While it waits: the car predicts green</li>
       <li>Broadcast off: it keeps counting</li>
-      <li>Load on: 0 misses, one core each</li>
+      <li>Load on: 0 misses, one core each. Then Task stats</li>
     </ol>
   </div>
   <div class="liveTag"><i></i><span>Live from the boards · localhost:8000</span></div>
 </section>
 
-<!-- 8 · close ---------------------------------------------------------- -->
-<section class="slide" data-label="ours|Ours · close" id="s-close" data-notes="<b>6:50–7:10.</b> Bookend the video: &ldquo;So, back to that light. // You had to guess. // Our car learns it, and next time it already knows. Nobody had to wire it up.&rdquo; If asked how long learning takes: it needs a few full cycles. In the demo it watches them at the junction; on the road it builds them up over repeat trips, and junction memory means a junction only has to be learned once. Then: &ldquo;Happy to take questions, or walk through any of the code.&rdquo; The reference slides after this are for questions.">
-  <div class="kicker"><span class="dot"></span>Back to that red light</div>
-  <div style="display:grid;grid-template-columns:1fr auto;gap:96px;align-items:center;flex:1">
-    <div>
-      <h1>You had to guess.<br>Our car learns it,<br>and next time it already knows.</h1>
-      <p class="big">No connection to the city needed. And when a junction does talk, it listens.</p>
-      <p style="margin-top:48px">Questions, or pick a file and we'll walk through it.</p>
-      <p class="muted" style="font-size:20px">Reference slides follow: core split · tasks and priorities · ISR design · protocol · timing evidence · resources · code quality · pins</p>
-    </div>
-    <div class="head"><i class="r"></i><i class="a"></i><i class="g lit"></i></div>
-  </div>
-  <div class="foot"><span>Matthew · Luca · TJ · github.com/matthewb62/traffic-glosa</span><span>6</span></div>
-</section>
-
-<!-- 6 · how it fits ---------------------------------------------------- -->
-<section class="slide" data-label="ours|Ours · backup: core split, now said during the demo" id="s-arch" data-notes="<b>2:40–3:15.</b> &ldquo;Each board has two cores, and we split them on purpose. // Core 1 only runs real-time work: a 10 millisecond control loop at the top priority. // Everything with a radio in it lives on core 0. So WiFi, the broker or the laptop can drop and the lights don't notice. // Let's show you.&rdquo; Next slide is live.">
-  <div class="kicker"><span class="dot"></span>How it fits together</div>
-  <h2>Core 1 keeps time. Core 0 does the talking.</h2>
-  <div class="grid2">
-    <div class="board">
-      <h3>Junction <span>FreeRTOS · ESP-IDF 6.1</span></h3>
-      <div class="cores">
-        <div class="core rt"><div class="cap">Core 1 · real time</div>
-          <div class="task hot"><span>lights · 10 ms</span><span>10</span></div>
-          <div class="task"><span>pedestrian</span><span>8</span></div>
-          <div class="task"><span>load (test hog)</span><span>1</span></div>
-        </div>
-        <div class="core"><div class="cap">Core 0 · radio and comms</div>
-          <div class="task"><span>comms rx/tx/hb</span><span>5</span></div>
-          <div class="task"><span>espnow_tx</span><span>4</span></div>
-          <div class="task"><span>mqtt</span><span>3</span></div>
-          <div class="task"><span>rtstats</span><span>2</span></div>
-        </div>
-      </div>
-    </div>
-    <div class="board">
-      <h3>Car <span>FreeRTOS · ESP-IDF 6.1</span></h3>
-      <div class="cores">
-        <div class="core rt"><div class="cap">Core 1 · real time</div>
-          <div class="task hot"><span>sensor · 10 ms</span><span>10</span></div>
-          <div class="task"><span>predict</span><span>6</span></div>
-          <div class="task"><span>indicator</span><span>5</span></div>
-          <div class="task"><span>reset_btn</span><span>5</span></div>
-        </div>
-        <div class="core"><div class="cap">Core 0 · radio and comms</div>
-          <div class="task"><span>comms rx/tx/hb</span><span>5</span></div>
-          <div class="task"><span>mqtt</span><span>3</span></div>
-          <div class="task"><span>rtstats</span><span>2</span></div>
-        </div>
-      </div>
-    </div>
-  </div>
-  <div class="links3">
-    <div><b>ESP-NOW</b>Junction → car, 5 Hz. Phase and time to green for every approach.</div>
-    <div><b>USB serial</b>JSON lines both ways. Every command acked, heartbeat every second.</div>
-    <div><b>MQTT</b>Same lines to the course broker. 64-line outbox survives a dropped hotspot.</div>
-  </div>
-  <div class="foot"><span>Priority on the right of each task</span><span>A0</span></div>
-</section>
-
-<!-- A1 · tasks and priorities ----------------------------------------- -->
-<section class="slide" data-label="spec|Spec slide · task and priority design" data-notes="Required slide: task and priority design. Left: every junction task at its priority. Core 1 holds only the real-time work; anything with a radio is on core 0, because WiFi runs at 23 and would outrank everything. Right: a live model of core 1. Try it in the interview: Load on (nothing changes, lights still runs on time). Press the button (the ISR itself runs on core 0, so it isn't drawn here; it wakes the pedestrian task, which runs on core 1 and still waits for lights). Then drag lights to 1, the same as the hog: they take turns every 1 ms tick, so lights starts late. Drag it to 0: it never runs, every deadline missed. That's why it's 10.">
-  <div class="kicker"><span class="dot"></span>Reference · task and priority design</div>
-  <h2 style="margin-bottom:16px">Priority follows the deadline</h2>
+<!-- 7 · required: task and priority design ---------------------------- -->
+<section class="slide" id="s-prio" data-label="spec|Required slide · task and priority design" data-notes="<b>4:30–5:00.</b> Required slide: task and priority design. Callback: &ldquo;When we turned Load on, the lights didn&#39;t move. This is why.&rdquo; // Left: every junction task; the longer bar goes first. Blue is core 1, keeping time; grey is core 0, doing the talking. &ldquo;Shortest deadline, highest priority: that&#39;s deadline-monotonic. Lights has a hard 10 ms beat, so it&#39;s 10, the highest of ours. The button is a person waiting, so 8. The laptop link, the car broadcast, the cloud and stats can be a little late without anyone noticing, so 5 down to 2. The load test is 1, on the lights&#39; own core on purpose.&rdquo; // Right, top to bottom: &ldquo;Lights runs on every beat. With the load test on, it only gets the gaps. Press the button during a lights run and the button job waits for lights to finish; press it in a gap and it goes straight ahead of the load test. And the bottom row is why lights is 10: below the load test, it would never get a turn.&rdquo; // If asked: the ESP32&#39;s built-in WiFi tasks (wifi 23, esp_timer 22, sys_evt 20, tiT/lwIP 18) come with ESP-IDF and outrank ours, so they and every radio task of ours are on core 0. tiT was the one we had to pin: ~250 late periods down to 1. The button&#39;s ISR runs on core 0 and only wakes the button job. The docs and serial log call the load test the &ldquo;load hog&rdquo;. Hover a bar for why it sits there.">
+  <div class="kicker"><span class="dot"></span>Task and priority design<span class="seen">In the demo: Load on, and the lights didn&#39;t move</span></div>
+  <h2 style="margin-bottom:16px">Shortest deadline, highest priority</h2>
   <div class="prio">
     <div class="ladder card">
-      <div class="lh"><span>Priority</span><span>Core 1 · real time</span><span>Core 0 · radio</span></div>
-      <div class="rung brk"><span class="n">23</span><span></span><span><i class="t sys" data-why="ESP-IDF's WiFi task. It and the IDF's other high-priority tasks (esp_timer 22, sys_evt 20, tiT 18) outrank our loop, so every one of them, and every radio task of ours, is kept on core 0.">WiFi (IDF)</i></span></div>
-      <div class="rung"><span class="n">18</span><span></span><span><i class="t sys" data-why="lwIP's network task. Unpinned by default, it could preempt lights on core 1: ~250 late periods. We pinned it to core 0, and the late periods went to 1.">tiT (lwIP)</i></span></div>
-      <div class="rung"><span class="n">10</span><span><i class="t rt" data-why="Drives every lamp on a hard 10 ms period with xTaskDelayUntil. Highest of ours, so nothing we wrote can delay it.">lights · 10 ms</i></span><span></span></div>
-      <div class="rung"><span class="n">8</span><span><i class="t" data-why="Deferred work from the button ISR: a 50 ms debounce, then one flag. A person is waiting, but it's not a 10 ms deadline.">pedestrian</i></span><span></span></div>
-      <div class="rung"><span class="n">5</span><span></span><span><i class="t" data-why="Serial in, serial out, 1 s heartbeat. Host responsiveness, not safety: the lights run with the laptop unplugged.">comms ×3</i></span></div>
-      <div class="rung"><span class="n">4</span><span></span><span><i class="t" data-why="5 Hz broadcast to the car. A late packet is just stale; the car checks freshness.">espnow_tx</i></span></div>
-      <div class="rung"><span class="n">3</span><span></span><span><i class="t" data-why="Cloud telemetry. Best effort with a 64-line outbox, so a dropped hotspot loses nothing important.">mqtt</i></span></div>
-      <div class="rung"><span class="n">2</span><span></span><span><i class="t" data-why="Timing stats and task stats. Reporting only.">rtstats</i></span></div>
-      <div class="rung"><span class="n">1</span><span><i class="t hog" data-why="The test hog. It spins forever when switched on, on the same core as lights, to prove priority keeps the loop on time.">load (hog)</i></span><span></span></div>
-      <div class="why" id="why">Hover a task to see why it sits there</div>
+      <div class="lh2">Priority <span>· if two jobs are ready, the longer bar goes first</span></div>
+      <div class="bars">
+        <div class="br c1 star" data-code="lights" data-why="Drives all 14 lamps on a hard 10 ms beat with xTaskDelayUntil. Highest of ours, so nothing we wrote can delay it."><span class="bn">Lights</span><span class="bt"><span class="bf" style="width:100%"></span></span><span class="bv">10</span></div>
+        <div class="br c1" data-code="pedestrian" data-why="Woken by the button ISR (which runs on core 0): a 50 ms debounce, then one flag. A person is waiting, but it is not a 10 ms deadline."><span class="bn">Crossing button</span><span class="bt"><span class="bf" style="width:80%"></span></span><span class="bv">8</span></div>
+        <div class="br c0" data-code="comms, 3 tasks" data-why="Reads commands from the dashboard over USB and sends status back, with a 1 s heartbeat. The lights run fine with the laptop unplugged."><span class="bn">USB link to laptop</span><span class="bt"><span class="bf" style="width:50%"></span></span><span class="bv">5</span></div>
+        <div class="br c0" data-code="espnow_tx" data-why="Radios the current phase to the car 5 times a second over ESP-NOW. A late packet is just stale; the car checks freshness."><span class="bn">Broadcast to car (ESP-NOW)</span><span class="bt"><span class="bf" style="width:40%"></span></span><span class="bv">4</span></div>
+        <div class="br c0" data-code="mqtt" data-why="Sends updates over WiFi to the MQTT broker. Best effort, with a 64-line outbox, so a dropped hotspot loses nothing important."><span class="bn">Cloud (MQTT)</span><span class="bt"><span class="bf" style="width:30%"></span></span><span class="bv">3</span></div>
+        <div class="br c0" data-code="rtstats" data-why="Answers Task stats. Reporting only."><span class="bn">Timing stats</span><span class="bt"><span class="bf" style="width:20%"></span></span><span class="bv">2</span></div>
+        <div class="br tst" data-code="load" data-why="A test task that does nothing but use up core 1 when switched on (the docs and serial log call it the load hog). On the lights core on purpose, to prove priority keeps the lights on time."><span class="bn">Load test</span><span class="bt"><span class="bf" style="width:10%"></span></span><span class="bv">1</span></div>
+      </div>
+      <div class="sysnote">The ESP32&#39;s built-in WiFi tasks (priority 18 to 23) outrank all of ours, so they live on core 0 too.</div>
+      <div class="legend"><span><i class="sw c1"></i>Core 1 · keeps time</span><span><i class="sw c0"></i>Core 0 · does the talking</span><span><i class="sw tst"></i>Load test · core 1, only during the test</span></div>
+      <div class="why" id="why"></div>
     </div>
     <div class="sim card">
-      <div class="simbar">
-        <button class="chip" id="simLoad">Load: off</button>
-        <button class="chip" id="simBtn">Press crossing button</button>
-        <label class="ui-l">lights priority <input type="range" id="simPrio" min="0" max="10" value="10"> <b id="simPrioV">10</b></label>
-      </div>
-      <svg id="gantt" viewBox="0 0 760 400" width="100%"></svg>
-      <div class="simout"><span id="simMiss" class="big2">0 missed deadlines</span><span id="simNote" class="muted"></span></div>
-      <p class="muted" style="font-size:15px;margin:6px 0 0">Model of core 1 over 40 ms. Run times stretched so they're visible; measured values are on the timing slide.</p>
+      <p class="sim-what"><b>Core 1, close up.</b> One job runs at a time, and the higher priority goes first.</p>
+      <div class="tkey"><span><i class="sw" style="background:var(--accent)"></i>Lights</span><span><i class="sw" style="background:#9cc3f0"></i>Crossing button</span><span><i class="sw tst"></i>Load test</span></div>
+      <svg class="tl" viewBox="0 0 920 556" width="100%"><text x="0" y="62" class="rt">Lights on its own</text><text x="0" y="87" class="rs">runs on every 10 ms beat</text><rect x="252" y="40" width="560" height="50" rx="10" fill="var(--surface)" stroke="var(--line-2)"/><path d="M273.0 37 l-7 -10 h14 z" fill="var(--ink-3)"/><path d="M408.0 37 l-7 -10 h14 z" fill="var(--ink-3)"/><path d="M543.0 37 l-7 -10 h14 z" fill="var(--ink-3)"/><path d="M678.0 37 l-7 -10 h14 z" fill="var(--ink-3)"/><rect x="262.0" y="46" width="21.6" height="38" rx="5" fill="var(--accent)"/><rect x="397.0" y="46" width="21.6" height="38" rx="5" fill="var(--accent)"/><rect x="532.0" y="46" width="21.6" height="38" rx="5" fill="var(--accent)"/><rect x="667.0" y="46" width="21.6" height="38" rx="5" fill="var(--accent)"/><text x="826" y="71" class="vok">✓ on time</text><text x="0" y="184" class="rt">Load test on</text><text x="0" y="209" class="rs">only gets the gaps</text><rect x="252" y="162" width="560" height="50" rx="10" fill="var(--surface)" stroke="var(--line-2)"/><path d="M273.0 159 l-7 -10 h14 z" fill="var(--ink-3)"/><path d="M408.0 159 l-7 -10 h14 z" fill="var(--ink-3)"/><path d="M543.0 159 l-7 -10 h14 z" fill="var(--ink-3)"/><path d="M678.0 159 l-7 -10 h14 z" fill="var(--ink-3)"/><rect x="262.0" y="168" width="21.6" height="38" rx="5" fill="var(--accent)"/><rect x="397.0" y="168" width="21.6" height="38" rx="5" fill="var(--accent)"/><rect x="532.0" y="168" width="21.6" height="38" rx="5" fill="var(--accent)"/><rect x="667.0" y="168" width="21.6" height="38" rx="5" fill="var(--accent)"/><rect x="283.6" y="168" width="113.4" height="38" rx="5" fill="var(--amber)"/><rect x="418.6" y="168" width="113.4" height="38" rx="5" fill="var(--amber)"/><rect x="553.6" y="168" width="113.4" height="38" rx="5" fill="var(--amber)"/><rect x="688.6" y="168" width="113.4" height="38" rx="5" fill="var(--amber)"/><text x="826" y="193" class="vok">✓ on time</text><text x="0" y="306" class="rt">Button pressed twice</text><text x="0" y="331" class="rs">never cuts in on lights</text><rect x="252" y="284" width="560" height="50" rx="10" fill="var(--surface)" stroke="var(--line-2)"/><path d="M273.0 281 l-7 -10 h14 z" fill="var(--ink-3)"/><path d="M408.0 281 l-7 -10 h14 z" fill="var(--ink-3)"/><path d="M543.0 281 l-7 -10 h14 z" fill="var(--ink-3)"/><path d="M678.0 281 l-7 -10 h14 z" fill="var(--ink-3)"/><rect x="262.0" y="290" width="21.6" height="38" rx="5" fill="var(--accent)"/><rect x="283.6" y="290" width="113.4" height="38" rx="5" fill="var(--amber)"/><rect x="397.0" y="290" width="21.6" height="38" rx="5" fill="var(--accent)"/><rect x="418.6" y="290" width="18.9" height="38" rx="5" fill="#9cc3f0"/><rect x="437.5" y="290" width="94.5" height="38" rx="5" fill="var(--amber)"/><rect x="532.0" y="290" width="21.6" height="38" rx="5" fill="var(--accent)"/><rect x="553.6" y="290" width="32.4" height="38" rx="5" fill="var(--amber)"/><rect x="586.0" y="290" width="18.9" height="38" rx="5" fill="#9cc3f0"/><rect x="604.9" y="290" width="62.1" height="38" rx="5" fill="var(--amber)"/><rect x="667.0" y="290" width="21.6" height="38" rx="5" fill="var(--accent)"/><rect x="688.6" y="290" width="113.4" height="38" rx="5" fill="var(--amber)"/><path d="M405.1 337 l-7 10 h14 z" fill="var(--ink)"/><text x="405.1" y="367" text-anchor="middle" class="rp">pressed</text><path d="M586.0 337 l-7 10 h14 z" fill="var(--ink)"/><text x="586.0" y="367" text-anchor="middle" class="rp">pressed</text><text x="826" y="315" class="vok">✓ on time</text><text x="0" y="428" class="rt">Lights priority lowered</text><text x="0" y="453" class="rs">below the load test: never runs</text><rect x="252" y="406" width="560" height="50" rx="10" fill="var(--surface)" stroke="var(--line-2)"/><path d="M273.0 403 l-7 -10 h14 z" fill="var(--red)"/><path d="M408.0 403 l-7 -10 h14 z" fill="var(--red)"/><path d="M543.0 403 l-7 -10 h14 z" fill="var(--red)"/><path d="M678.0 403 l-7 -10 h14 z" fill="var(--red)"/><rect x="262.0" y="412" width="540.0" height="38" rx="5" fill="var(--amber)"/><text x="826" y="437" class="vbad">✗ missed</text><line x1="252" y1="522" x2="808" y2="522" stroke="var(--ink-3)" stroke-width="1.5"/><path d="M816 522 l-12 -6 v12 z" fill="var(--ink-3)"/><line x1="273.0" y1="516" x2="273.0" y2="528" stroke="var(--ink-3)" stroke-width="1.5"/><line x1="408.0" y1="516" x2="408.0" y2="528" stroke="var(--ink-3)" stroke-width="1.5"/><line x1="543.0" y1="516" x2="543.0" y2="528" stroke="var(--ink-3)" stroke-width="1.5"/><line x1="678.0" y1="516" x2="678.0" y2="528" stroke="var(--ink-3)" stroke-width="1.5"/><text x="340.5" y="548" text-anchor="middle" class="rs">10 ms</text><text x="826" y="528" class="rs">time</text></svg>
+      <p class="muted" style="font-size:14px;margin:auto 0 0">Run times stretched so you can see them; the measured ones are on slide 10.</p>
     </div>
   </div>
-  <div class="foot"><span>Car: sensor 10 · predict 6 · indicator 5 · reset_btn 5 on core 1; comms 5 · mqtt 3 · rtstats 2 on core 0</span><span>A1</span></div>
+  <div class="foot"><span>Car, same idea. Core 1: light sensors 10, prediction 6, LEDs and buzzer 5, reset button 5. Core 0: laptop 5, cloud 3, stats 2</span><span>7</span></div>
 </section>
 
-<!-- A2 · ISR design ---------------------------------------------------- -->
-<section class="slide" data-label="spec|Spec slide · ISR design" data-notes="Required slide: ISR design. Key line: the ISR does one thing. It runs on core 0, because app_main (core 0) installs the GPIO ISR service, so it never interrupts the 10 ms loop on core 1. The IDF's GPIO service reads and clears the interrupt and calls our handler; ours just notifies the task, then portYIELD_FROM_ISR switches straight to it if it outranks what was running. IRAM_ATTR plus ESP_INTR_FLAG_IRAM: it can run during a flash write, when code in flash can't. A 50 ms debounce is exactly what you can't do inside an interrupt, so it's deferred to a task. Ten presses in one cycle still give one crossing: the FSM ignores repeats. The car's reset button (IO27) follows the same pattern.">
-  <div class="kicker"><span class="dot"></span>Reference · ISR design</div>
+<!-- 8 · required: ISR design ------------------------------------------ -->
+<section class="slide" data-label="spec|Required slide · ISR design" data-notes="<b>5:00–5:30.</b> Required slide: ISR design. Callback: &ldquo;The crossing button we pressed at the start of the demo. This is what happened between the press and the walk light.&rdquo; Walk the five boxes left to right. // Key line: &ldquo;The interrupt does one thing: it wakes the button job. The job does the 50 ms debounce, then raises a flag, and the lights job acts on it.&rdquo; Same two jobs as the bars on the last slide. // The ISR runs on core 0, because app_main (core 0) installs the GPIO ISR service, so it never interrupts the lights on core 1. portYIELD_FROM_ISR switches straight to the button job if it outranks what was running. IRAM_ATTR plus ESP_INTR_FLAG_IRAM: it can run during a flash write, when code in flash can&#39;t. Bounce: the job calls ulTaskNotifyTake(pdTRUE, 0) after handling a press, which clears the wake-ups the bounce left. Ten presses in one cycle still give one crossing: the lights state machine ignores repeats. The car&#39;s reset button (pin 27) is the same pattern: ISR, priority-5 job, clears the learned model.">
+  <div class="kicker"><span class="dot"></span>ISR design<span class="seen">In the demo: the crossing button</span></div>
   <h2>The interrupt does one thing. The task does the rest.</h2>
   <div class="isr2">
     <div class="st hw"><i>1</i><div class="k">Hardware</div><h3>Button pressed</h3><p>Pin 34 goes low</p></div>
     <div class="st red"><i>2</i><div class="k">ISR &middot; core 0 &middot; IRAM</div><h3>Wake the task</h3><p><code>vTaskNotifyGiveFromISR()</code>, then <code>portYIELD_FROM_ISR()</code>. Nothing else</p></div>
-    <div class="st amber"><i>3</i><div class="k">Task &middot; priority 8 &middot; core 1</div><h3>Debounce 50 ms</h3><p>Still low? Then it's a real press</p></div>
-    <div class="st amber"><i>4</i><div class="k">One flag</div><h3>Request crossing</h3><p><code>lights_request_crossing()</code>. Repeat presses are ignored</p></div>
-    <div class="st green"><i>5</i><div class="k">Control loop &middot; priority 10</div><h3>Walk</h3><p>Seen next tick. After the current green: amber, all-red, walk 6 s</p></div>
+    <div class="st amber"><i>3</i><div class="k">Button job &middot; priority 8 &middot; core 1</div><h3>Debounce 50 ms</h3><p>Still low? Then it's a real press</p></div>
+    <div class="st amber"><i>4</i><div class="k">One flag</div><h3>Request crossing</h3><p><code>lights_request_crossing()</code>. Bounces and repeat presses are ignored</p></div>
+    <div class="st green"><i>5</i><div class="k">Lights job &middot; priority 10</div><h3>Walk</h3><p>Seen next tick. After the current green: amber, all-red, walk 6 s</p></div>
   </div>
-  <div class="tbar">
-    <div class="seg red" style="flex:0 0 22px"></div><div class="seg amber" style="flex:5"></div><div class="seg green" style="flex:1"></div>
+  <div class="tl8">
+    <div class="tl8cap">How long each step takes</div>
+    <div class="tl8row">
+      <div class="sg red" style="flex:0 0 190px"><span class="bar"></span><b>ISR</b>wakes the job,<br>then returns</div>
+      <div class="sg amber" style="flex:5"><span class="bar"></span><b>Button job</b>waits 50 ms, then checks again</div>
+      <div class="sg green" style="flex:1.8"><span class="bar"></span><b>Lights job</b>sees it within 10 ms</div>
+      <div class="sg later" style="flex:2.6"><span class="bar"></span><b>Walk</b>seconds later, in its turn</div>
+    </div>
   </div>
-  <div class="tlab"><span style="color:var(--red)">ISR: one call, on core 0</span><span style="color:var(--amber)">debounce: 50 ms, in a task, never in the ISR</span><span style="color:var(--green)">&le; 10 ms until the loop sees it</span></div>
-  <div class="grid2 callouts">
-    <div class="co"><b>Why split it</b>The ISR runs on core 0, so it never touches the 10 ms loop on core 1. It is still one call: it preempts the comms tasks, and a 50 ms wait can't happen in an ISR. In IRAM, so a flash write can't hold it off.</div>
-    <div class="co"><b>Same pattern on the car</b>The reset button (pin 27) notifies a priority-5 task, which clears the learned model.</div>
-  </div>
-  <div class="foot"><span><span class="mono">junction/main/pedestrian.c</span> · <span class="mono">car/main/reset_button.c</span></span><span>A2</span></div>
+  <div class="foot"><span>Same pattern on the car&#39;s reset button (pin 27, priority-5 job) · <span class="mono">junction/main/pedestrian.c</span> · <span class="mono">car/main/reset_button.c</span></span><span>8</span></div>
 </section>
 
-<!-- A3 · protocol ------------------------------------------------------ -->
-<section class="slide" data-label="spec|Spec slide · protocol definition" data-notes="Required slide: protocol definition. One format everywhere: newline-delimited JSON, one line per message, max 256 bytes (rt, the task list, up to 2048). The same line goes over USB and MQTT. Commands always get an ack with the same id. ESP-NOW is the one binary link, because it runs at 5 Hz board to board.">
-  <div class="kicker"><span class="dot"></span>Reference · protocol</div>
+<!-- 9 · required: protocol -------------------------------------------- -->
+<section class="slide" id="s-proto" data-label="spec|Required slide · protocol definition" data-notes="<b>5:30–6:00.</b> Required slide: protocol definition. Callback: &ldquo;Everything on that dashboard arrived as one of these lines. When we pressed Broadcast off, the dashboard sent a cmd line like this one, the junction acked it with the same id, and its ESP-NOW broadcast stopped. That&#39;s why the car switched to Learned.&rdquo; One format everywhere: newline-delimited JSON, one line per message, max 256 bytes (rt, the task list, up to 2048). The same line goes over USB and MQTT. Commands always get an ack with the same id. ESP-NOW is the one binary link, because it runs at 5 Hz board to board.">
+  <div class="kicker"><span class="dot"></span>Protocol definition<span class="seen">In the demo: every number on the dashboard, and Broadcast off</span></div>
   <h2>One JSON line, every link</h2>
   <div class="grid2 fill" style="gap:40px">
     <div>
-      <pre class="json"><span class="k">{"t":"state","dev":"junction","seq":41,"ms":53210,
- "approach":"N","light":"GREEN","remaining_ms":4200,
- "ped_waiting":false,"broadcast":true,"load":false}</span>
-<span class="k">{"t":"pred","dev":"car","ms":53300,"light":"RED",
- "eta_green_ms":5400,"conf":0.82,"src":"learned"}</span>
-<span class="k">{"t":"cmd","id":7,"cmd":"broadcast","broadcast":"off"}</span>
-<span class="k">{"t":"ack","dev":"junction","id":7,"ok":true}</span></pre>
-      <p style="font-size:19px;margin-top:14px">Every message: <code>t</code>, <code>dev</code>, <code>seq</code>, <code>ms</code>. Max 256 bytes a line (<code>rt</code>: 2048). Unknown commands are acked <code>ok:false</code>.</p>
+      <pre class="json"><span class="msg from-junction">{<span class="ky">"t":</span><span class="tt">"state"</span>,<span class="ky">"dev":</span><span class="jn">"junction"</span>,<span class="ky">"seq":</span><span class="v">41</span>,<span class="ky">"ms":</span><span class="v">53210</span>,
+ <span class="ky">"approach":</span><span class="v">"N"</span>,<span class="ky">"light":</span><span class="v">"GREEN"</span>,<span class="ky">"remaining_ms":</span><span class="v">4200</span>,
+ <span class="ky">"ped_waiting":</span><span class="v">false</span>,<span class="ky">"broadcast":</span><span class="v">true</span>,<span class="ky">"load":</span><span class="v">false</span>}</span>
+<span class="msg from-car">{<span class="ky">"t":</span><span class="tt">"pred"</span>,<span class="ky">"dev":</span><span class="car">"car"</span>,<span class="ky">"seq":</span><span class="v">12</span>,<span class="ky">"ms":</span><span class="v">53300</span>,
+ <span class="ky">"light":</span><span class="v">"RED"</span>,<span class="ky">"eta_green_ms":</span><span class="v">5400</span>,
+ <span class="ky">"conf":</span><span class="v">0.82</span>,<span class="ky">"src":</span><span class="v">"learned"</span>}</span>
+<span class="msg from-laptop">{<span class="ky">"t":</span><span class="tt">"cmd"</span>,<span class="ky">"id":</span><span class="idp">7</span>,<span class="ky">"cmd":</span><span class="v">"broadcast"</span>,<span class="ky">"broadcast":</span><span class="v">"off"</span>}</span>
+<span class="msg from-junction">{<span class="ky">"t":</span><span class="tt">"ack"</span>,<span class="ky">"dev":</span><span class="jn">"junction"</span>,<span class="ky">"seq":</span><span class="v">42</span>,<span class="ky">"ms":</span><span class="v">53400</span>,
+ <span class="ky">"id":</span><span class="idp">7</span>,<span class="ky">"ok":</span><span class="v">true</span>}</span></pre>
+      <p style="font-size:19px;margin-top:14px">Every message from a board: <code>t</code>, <code>dev</code>, <code>seq</code>, <code>ms</code> (examples shortened). Max 256 bytes a line (<code>rt</code>: 2048). Unknown commands are acked <code>ok:false</code>.</p>
     </div>
     <table>
       <tr><th>Link</th><th>Carries</th></tr>
-      <tr><td class="m">USB serial</td><td>115200 baud. <span class="mono">state</span> 2 Hz + on change, <span class="mono">pred</span> 5 Hz, <span class="mono">hb</span> 1 Hz, <span class="mono">stats</span> 1 Hz</td></tr>
-      <tr><td class="m">MQTT</td><td><span class="mono">cs4447/glosa/&lt;dev&gt;/telemetry</span> out, <span class="mono">…/cmd</span> in. QoS 0, same lines</td></tr>
-      <tr><td class="m">ESP-NOW</td><td>27-byte packed struct, 5 Hz: phase and time to green for every approach</td></tr>
+      <tr><td class="m"><span class="lk usb"></span>USB serial</td><td>115200 baud. <span class="mono">state</span> 2 Hz + on change, <span class="mono">pred</span> 5 Hz, <span class="mono">hb</span> 1 Hz, <span class="mono">stats</span> 1 Hz</td></tr>
+      <tr><td class="m"><span class="lk mqtt"></span>MQTT</td><td><span class="mono">cs4447/glosa/&lt;dev&gt;/telemetry</span> out, <span class="mono">…/cmd</span> in. QoS 0, same lines (except <span class="mono">rt</span>)</td></tr>
+      <tr><td class="m"><span class="lk esp"></span>ESP-NOW</td><td>27-byte packed struct, 5 Hz: phase and time to green for every approach</td></tr>
       <tr><td class="m">Heartbeat</td><td>1 s. 3 s of silence = disconnected. Boards keep running either way</td></tr>
       <tr><td class="m">Bad input</td><td>A line that won't parse, or is too long, is dropped whole; the next newline resyncs. Lines not starting <code>{</code> are logs</td></tr>
       <tr><td class="m">Commands</td><td>start, stop, set_timing, set_approaches, mode, broadcast, load, stats, rt, reset_model</td></tr>
     </table>
   </div>
-  <div class="foot"><span><span class="mono">common/include/protocol.h</span> · <span class="mono">docs/DESIGN.md §7</span></span><span>A3</span></div>
+  <div class="foot"><span><span class="mono">common/include/protocol.h</span> · <span class="mono">docs/DESIGN.md §7</span></span><span>9</span></div>
 </section>
 
-<!-- A4 · timing evidence ----------------------------------------------- -->
-<section class="slide" data-label="spec|Spec slide · timing evidence" data-notes="Required slide: timing evidence. Real numbers from Luca's capture on 16 Dec (docs/RESOURCES.md). The rows are cumulative from boot, so identical rows mean nothing moved: not the load test, not a 38 s hotspot outage, not the host stopping. Worst run time 413 µs of a 10 ms period, so lights uses 0.5% of core 1. The story if asked: we got to zero by finding three causes from these numbers. 1) Flash writes (WiFi config, PHY calibration) freeze both cores: turned off. 2) The watchdog fired every 5 s under load and its printout stalled core 1 for ~30 ms: it no longer watches IDLE1. 3) lwIP's tiT task (priority 18) was unpinned and could preempt lights: pinned to core 0, late periods went from ~250 to 1.">
-  <div class="kicker"><span class="dot"></span>Reference · timing evidence</div>
-  <h2>Measured on the board, every tick</h2>
-  <div class="tgrid">
-    <div class="tcards">
-      <div class="tc green"><b>Every tick is timed</b>Period min / avg / max, run time, a histogram, kept in RAM by the loop. A priority-2 task on core 0 sends them, so the loop never prints. A miss is any period over 11 ms. Pin 2 toggles each tick for a scope.</div>
-      <div class="tc amber"><b>Load test</b>A priority-1 hog spins on the lights' core. If priorities work, the numbers don't move.</div>
-      <div class="tc red"><b>Three causes of misses, found and fixed</b>Flash writes froze both cores. The watchdog stalled core 1 during the load test. lwIP's network task could run on core 1. All three are fixed.</div>
+<!-- 10 · required: timing evidence ------------------------------------ -->
+<section class="slide" id="s-time" data-label="spec|Required slide · timing evidence" data-notes="<b>6:00–6:30.</b> Required slide: timing evidence. Callback: &ldquo;The 0 misses on the Engineering tab when Load came on is this.&rdquo; // Say: &ldquo;We timed every tick. The worst one was 0.65 ms late, well inside the 1 ms we allow, and turning on the load test, killing the hotspot or stopping the laptop app didn&#39;t make it any worse.&rdquo; // Why the line is flat: the board keeps the worst tick since boot, and it can only go up. Luca read it after each step of one run (docs/RESOURCES.md, 16 Dec). It never moved, so nothing disturbed the lights, even between readings. // Numbers: max period 10,652 µs (junction), 10,682 µs (car); worst run time 413 µs and 799 µs; a miss is a period over 11,000 µs. 45,913 of 45,915 ticks fell within 100 µs of 10 ms. The loop only stores the numbers in RAM; a priority-2 task on core 0 sends them, so the loop never prints. Pin 2 toggles each tick for a scope. // The bug story, if asked: 1) flash writes (WiFi config, PHY calibration) freeze both cores: turned off. 2) The watchdog fired every 5 s under load and its printout stalled core 1 for ~30 ms: it no longer watches IDLE1. 3) lwIP&#39;s tiT task (priority 18) was unpinned and could preempt lights: pinned to core 0, late periods went from ~250 to 1.">
+  <div class="kicker"><span class="dot"></span>Timing evidence<span class="seen">In the demo: 0 misses with Load on</span></div>
+  <h2>Every tick timed. The worst never moved.</h2>
+  <div class="tv">
+    <div class="card tvc">
+      <p class="tv-what"><b>Junction: 45,915 ticks, about 7½ minutes.</b> One tick is one run of the lights job.</p>
+      <svg class="tchart" viewBox="0 0 900 396" width="100%"><text x="192" y="358" text-anchor="middle" class="ph">Boot, WiFi, cloud</text><text x="192" y="386" text-anchor="middle" class="ck">✓ no change</text><rect x="292" y="26" width="200" height="300" fill="rgba(255,255,255,.025)"/><line x1="292" y1="26" x2="292" y2="326" stroke="var(--line-2)" stroke-dasharray="3 5"/><text x="391" y="358" text-anchor="middle" class="ph">Load test on</text><text x="391" y="386" text-anchor="middle" class="ck">✓ no change</text><line x1="491" y1="26" x2="491" y2="326" stroke="var(--line-2)" stroke-dasharray="3 5"/><text x="591" y="358" text-anchor="middle" class="ph">Hotspot off 38 s</text><text x="591" y="386" text-anchor="middle" class="ck">✓ no change</text><rect x="690" y="26" width="200" height="300" fill="rgba(255,255,255,.025)"/><line x1="690" y1="26" x2="690" y2="326" stroke="var(--line-2)" stroke-dasharray="3 5"/><text x="790" y="358" text-anchor="middle" class="ph">Laptop app off 20 s</text><text x="790" y="386" text-anchor="middle" class="ck">✓ no change</text><line x1="92" y1="86.0" x2="890" y2="86.0" stroke="var(--red)" stroke-width="2.5" stroke-dasharray="10 7"/><text x="80" y="92.0" text-anchor="end" class="ax" style="fill:var(--red)">11 ms</text><text x="884" y="74.0" text-anchor="end" class="lb" style="fill:var(--red)"><tspan font-weight="600">Miss:</tspan> later than 11 ms</text><line x1="92" y1="286.0" x2="890" y2="286.0" stroke="var(--green)" stroke-width="3"/><text x="80" y="292.0" text-anchor="end" class="ax" style="fill:var(--green)">10 ms</text><text x="884" y="274.0" text-anchor="end" class="lb" style="fill:var(--green)"><tspan font-weight="600">Wanted:</tspan> every 10 ms</text><line x1="92" y1="155.6" x2="890" y2="155.6" stroke="var(--accent)" stroke-width="6" stroke-linecap="round"/><text x="106" y="139.6" class="lb" style="fill:var(--accent)"><tspan font-weight="600">Got:</tspan> worst tick, <tspan style="fill:var(--accent);font-weight:600">10.65 ms</tspan></text><line x1="856" y1="92.0" x2="856" y2="147.6" stroke="var(--ink-2)" stroke-width="2"/><path d="M850 98.0 l6 -8 l6 8" fill="none" stroke="var(--ink-2)" stroke-width="2"/><path d="M850 141.6 l6 8 l6 -8" fill="none" stroke="var(--ink-2)" stroke-width="2"/><text x="844" y="126.8" text-anchor="end" class="lb" style="fill:var(--ink)">0.35 ms to spare</text></svg>
     </div>
-    <table>
-      <tr><th>Condition</th><th>avg µs</th><th>max µs</th><th>exec max</th><th>misses</th></tr>
-      <tr><td>Boot, WiFi, MQTT</td><td><span class="ev">9,999</span></td><td><span class="ev">10,652</span></td><td><span class="ev">413</span></td><td><span class="ev">0</span></td></tr>
-      <tr><td>Load on (hog, core 1)</td><td><span class="ev">9,999</span></td><td><span class="ev">10,652</span></td><td><span class="ev">413</span></td><td><span class="ev">0</span></td></tr>
-      <tr><td>Hotspot off 38 s</td><td><span class="ev">9,999</span></td><td><span class="ev">10,652</span></td><td><span class="ev">413</span></td><td><span class="ev">0</span></td></tr>
-      <tr><td>Host stopped 20 s</td><td><span class="ev">9,999</span></td><td><span class="ev">10,652</span></td><td><span class="ev">413</span></td><td><span class="ev">0</span></td></tr>
-      <tr><td>Car, normal</td><td><span class="ev">9,999</span></td><td><span class="ev">10,682</span></td><td><span class="ev">799</span></td><td><span class="ev">0</span></td></tr>
-    </table>
-  </div>
-  <div class="bigline"><b>0 missed deadlines</b> on both boards. 45,913 of 45,915 junction periods within &plusmn;100 &micro;s of 10 ms.</div>
-  <div class="foot"><span>Capture steps: <span class="mono">docs/RESOURCES.md §4</span></span><span>A4</span></div>
-</section>
-
-<!-- A5 · resources ----------------------------------------------------- -->
-<section class="slide" data-label="spec|Spec slide · one-slide resource summary" data-notes="Required slide: one-slide resource summary. Stacks and periods are final (config.h). CPU and free stack come from rt, which reads uxTaskGetSystemState(): the same run-time counters vTaskGetRunTimeStats() prints, plus each stack's high-water mark. Free B is the least free stack ever seen, so every stack is its peak plus that margin. IDLE1 is core 1's headroom: 99.4% spare normally; under the load test the hog takes it, and lights stays at 0.5%. Code targets IDF 6.1; these figures are from the 5.3.6 build on the boards.">
-  <div class="kicker"><span class="dot"></span>Reference · resource summary</div>
-  <h2 style="margin-bottom:20px">Junction resources</h2>
-  <div class="fill" style="display:grid;grid-template-columns:1.6fr 1fr;gap:40px">
-    <table>
-      <tr><th>Task</th><th>Prio</th><th>Period / trigger</th><th>Stack B</th><th>CPU %, load off / on</th><th>Free B</th></tr>
-      <tr><td class="m">lights</td><td>10</td><td>10 ms DelayUntil</td><td>3072</td><td><span class="ev">0.5%</span> / <span class="ev">0.5%</span></td><td><span class="ev">2348</span></td></tr>
-      <tr><td class="m">pedestrian</td><td>8</td><td>button ISR</td><td>2048</td><td><span class="ev">0.0%</span> / <span class="ev">0.0%</span></td><td><span class="ev">1532</span></td></tr>
-      <tr><td class="m">comms ×3</td><td>5</td><td>UART / queue / 1 s</td><td>4096</td><td><span class="ev">0.2%</span> / <span class="ev">0.2%</span></td><td><span class="ev">2056</span></td></tr>
-      <tr><td class="m">espnow_tx</td><td>4</td><td>200 ms</td><td>3072</td><td><span class="ev">0.2%</span> / <span class="ev">0.2%</span></td><td><span class="ev">1944</span></td></tr>
-      <tr><td class="m">mqtt</td><td>3</td><td>notification</td><td>3072</td><td><span class="ev">0.5%</span> / <span class="ev">0.5%</span></td><td><span class="ev">1472</span></td></tr>
-      <tr><td class="m">rtstats</td><td>2</td><td>100 ms</td><td>4096</td><td><span class="ev">0.0%</span> / <span class="ev">0.0%</span></td><td><span class="ev">2664</span></td></tr>
-      <tr><td class="m">load</td><td>1</td><td>spins when on</td><td>1024</td><td><span class="ev">0.0%</span> / <span class="ev">≈99%</span></td><td><span class="ev">508</span></td></tr>
-      <tr><td class="m">IDLE1</td><td>0</td><td>core 1's spare time</td><td>IDF</td><td><span class="ev">99.4%</span> / <span class="ev">≈0%</span></td><td><span class="ev">1028</span></td></tr>
-    </table>
-    <div>
-      <table>
-        <tr><th><span class="mono">idf.py size</span></th><th>Junction</th><th>Car</th></tr>
-        <tr><td>Flash, total image</td><td><span class="ev">938,816 B</span></td><td><span class="ev">938,228 B</span></td></tr>
-        <tr><td>DRAM, .data + .bss</td><td><span class="ev">62,956 B</span></td><td><span class="ev">63,052 B</span></td></tr>
-        <tr><td>IRAM</td><td><span class="ev">105,282 B</span></td><td><span class="ev">105,026 B</span></td></tr>
-        <tr><td>Free heap at run</td><td><span class="ev">≈156 KB</span></td><td><span class="ev">≈152 KB</span></td></tr>
-      </table>
-      <p style="font-size:19px;margin-top:20px">Code targets ESP-IDF 6.1; these figures are from the v5.3.6 build on the boards. Biggest static buffer of our own: the MQTT outbox, 64 × 256 B ≈ 16.5 KB, fixed so an outage can't grow it.</p>
-      <p style="font-size:19px">Car: <span class="mono">sensor</span> 10 · 10 ms · 3072, <span class="mono">predict</span> 6 · edge/200 ms · 3072, <span class="mono">indicator</span> 5 · 100 ms · 2048.</p>
+    <div class="tv-nums">
+      <div class="tn good"><b>0</b><span>missed deadlines in 78,132 ticks, both boards</span></div>
+      <div class="tn"><b>0.65 ms</b><span>the latest any tick ran (a miss is over 1 ms late)</span></div>
+      <div class="tn"><b>0.4 ms</b><span>the most the lights job took, out of each 10 ms</span></div>
+      <div class="tn car"><b>Car</b><span>32,217 ticks, 0 misses, worst 0.68 ms late, 0.8 ms of each 10</span></div>
     </div>
   </div>
-  <div class="foot"><span>Stacks from <span class="mono">config.h</span> · CPU and free stack from <span class="mono">uxTaskGetSystemState()</span></span><span>A5</span></div>
+  <div class="tv-fix"><b>How we got to zero:</b> these numbers found three causes of late ticks, and we fixed all three: saving to flash froze both cores, the watchdog stalled core 1, and the network task could run on core 1.</div>
+  <div class="foot"><span>Each tick timed with a 1 µs clock · 45,913 of 45,915 ticks within 0.1 ms of 10 ms · <span class="mono">docs/RESOURCES.md §4</span></span><span>10</span></div>
 </section>
 
-<!-- A6 · code quality -------------------------------------------------- -->
-<section class="slide" data-label="ours|Ours · code quality 15%" data-notes="For code-quality questions (15%). The point: the three hardest-to-test modules contain no FreeRTOS, no GPIO and no clock, so they run on a laptop with just cc and make.">
+<!-- 11 · required: resource summary, then close ----------------------- -->
+<section class="slide" id="s-res" data-label="spec|Required slide · resource summary" data-notes="<b>6:30–7:15.</b> Required slide: one-slide resource summary. Callback: &ldquo;This is the same data as the Resources card you saw when we pressed Task stats.&rdquo; // Say: &ldquo;Everything fits with room to spare. Core 1 is 99.4% idle; the lights job uses half a percent. Every task has at least 500 bytes of stack it has never touched, and the program uses under half the flash and about a third of the RAM.&rdquo; // Stack bars: the bar length is the stack size from config.h; the filled part is the most it ever used (size minus the high-water mark from rt). On ESP-IDF the high-water mark is already in bytes. Load test is the tightest: 516 of 1024, still half spare. // CPU comes from rt, which reads uxTaskGetSystemState() (the counters vTaskGetRunTimeStats() prints). rt reports CPU since boot, so the live card moves slowly; the load-on figures were worked out from two rt lines either side of a 40 s test. // IRAM 80% is mostly ESP-IDF itself (WiFi, FreeRTOS); ours there is just the button ISR. Biggest buffer of our own: the MQTT outbox, 64 × 256 B ≈ 16.5 KB, fixed so an outage can&#39;t grow it. Figures are from the v5.3.6 build on the boards; the code targets IDF 6.1. Then go to the next slide to close.">
+  <div class="kicker"><span class="dot"></span>Resource summary<span class="seen">In the demo: Task stats on the Engineering tab</span></div>
+  <h2 style="margin-bottom:18px">Everything fits, with room to spare</h2>
+  <div class="rs-tiles">
+    <div class="rt2 good"><b>99.4%</b><span>of core 1 is spare</span></div>
+    <div class="rt2"><b>0.5%</b><span>of core 1 used by the lights job</span></div>
+    <div class="rt2"><b>500 B+</b><span>of stack spare in every task</span></div>
+    <div class="rt2"><b>45% · 35%</b><span>of flash · of RAM used</span></div>
+  </div>
+  <div class="rs-main">
+    <div class="card rs-stack">
+      <div class="rs-h">Every task, both boards <span>· stack bar: filled is the most it ever used, empty is spare</span></div>
+        <div class="sr hd"><span>Task</span><span>Priority</span><span>Runs</span><span>Stack: used of size (B)</span><span></span><span>CPU: load test off / on</span></div>
+        <div class="sub jn">Junction</div>
+        <div class="sr c1 star"><span class="sn">Lights</span><span class="sp">10</span><span class="sper">every 10 ms</span><span class="st2" style="width:75.0%"><span class="su2" style="width:23.6%"></span></span><span class="sv">724 / 3,072</span><span class="sc">0.5% / 0.5%</span></div>
+        <div class="sr c1"><span class="sn">Crossing button</span><span class="sp">8</span><span class="sper">button ISR</span><span class="st2" style="width:50.0%"><span class="su2" style="width:25.2%"></span></span><span class="sv">516 / 2,048</span><span class="sc">0.0% / 0.0%</span></div>
+        <div class="sr c0"><span class="sn">USB link to laptop ×3</span><span class="sp">5</span><span class="sper">UART · queue · 1 s</span><span class="st2" style="width:100.0%"><span class="su2" style="width:49.8%"></span></span><span class="sv">2,040 / 4,096</span><span class="sc">0.2% / 0.2%</span></div>
+        <div class="sr c0"><span class="sn">Broadcast to car (ESP-NOW)</span><span class="sp">4</span><span class="sper">every 200 ms</span><span class="st2" style="width:75.0%"><span class="su2" style="width:36.7%"></span></span><span class="sv">1,128 / 3,072</span><span class="sc">0.2% / 0.2%</span></div>
+        <div class="sr c0"><span class="sn">Cloud (MQTT)</span><span class="sp">3</span><span class="sper">notification</span><span class="st2" style="width:75.0%"><span class="su2" style="width:52.1%"></span></span><span class="sv">1,600 / 3,072</span><span class="sc">0.5% / 0.5%</span></div>
+        <div class="sr c0"><span class="sn">Timing stats</span><span class="sp">2</span><span class="sper">every 100 ms</span><span class="st2" style="width:100.0%"><span class="su2" style="width:35.0%"></span></span><span class="sv">1,432 / 4,096</span><span class="sc">0.0% / 0.0%</span></div>
+        <div class="sr tst"><span class="sn">Load test</span><span class="sp">1</span><span class="sper">spins when on</span><span class="st2" style="width:25.0%"><span class="su2" style="width:50.4%"></span></span><span class="sv">516 / 1,024</span><span class="sc">0.0% / ≈99%</span></div>
+        <div class="sr idle"><span class="sn">Idle task (IDLE1)</span><span class="sp">0</span><span class="sper">nothing to do</span><span class="sidf">ESP-IDF&#39;s own task</span><span class="sv"></span><span class="sc"><b>99.4%</b> / ≈0%</span></div>
+        <div class="sub car">Car <span>· its core-0 tasks are the junction&#39;s, minus the broadcast</span></div>
+        <div class="sr c1 star"><span class="sn">Light sensors</span><span class="sp">10</span><span class="sper">every 10 ms</span><span class="st2" style="width:75.0%"><span class="su2" style="width:25.4%"></span></span><span class="sv">780 / 3,072</span><span class="sc">1.0%</span></div>
+        <div class="sr c1"><span class="sn">Prediction</span><span class="sp">6</span><span class="sper">light change, 200 ms</span><span class="st2" style="width:75.0%"><span class="su2" style="width:20.7%"></span></span><span class="sv">636 / 3,072</span><span class="sc">0.0%</span></div>
+        <div class="sr c1"><span class="sn">LEDs and buzzer</span><span class="sp">5</span><span class="sper">every 100 ms</span><span class="st2" style="width:50.0%"><span class="su2" style="width:25.2%"></span></span><span class="sv">516 / 2,048</span><span class="sc">0.0%</span></div>
+        <div class="sr c1"><span class="sn">Reset button</span><span class="sp">5</span><span class="sper">button ISR</span><span class="st2" style="width:50.0%"><span class="su2" style="width:25.2%"></span></span><span class="sv">516 / 2,048</span><span class="sc">0.0%</span></div>
+    </div>
+    <div class="card rs-mem">
+      <div class="rs-h">Memory <span>· <code>idf.py size</code>, junction</span></div>
+        <div class="g"><div class="gh"><b>Flash</b><span>45%</span></div><div class="gt"><span style="width:44.8%"></span></div><div class="gs">938,816 B of 2 MB · the program</div></div>
+        <div class="g"><div class="gh"><b>RAM</b><span>35%</span></div><div class="gt"><span style="width:34.8%"></span></div><div class="gs">62,956 B of 177 KB · fixed data</div></div>
+        <div class="g"><div class="gh"><b>IRAM</b><span>80%</span></div><div class="gt"><span style="width:80.3%"></span></div><div class="gs">105,282 B of 128 KB · fast memory, mostly ESP-IDF&#39;s own code</div></div>
+      <p class="rs-note">The car&#39;s memory is within 1 KB of these. Free heap while running: about 156 KB. Code targets ESP-IDF 6.1.</p>
+    </div>
+  </div>
+  <div class="foot"><span>Stacks: <span class="mono">config.h</span> · CPU and stack use: FreeRTOS run-time stats (<span class="mono">vTaskGetRunTimeStats()</span> counters) · memory: <span class="mono">idf.py size</span>, v5.3.6 build</span><span>11</span></div>
+</section>
+
+<!-- 12 · close --------------------------------------------------------- -->
+<section class="slide" id="s-close" data-notes="<b>7:15.</b> Bookend the video: &ldquo;So, back to that light. // You had to guess. // Our car learns it, and next time it already knows. Nobody had to wire it up. // Thanks. Happy to take questions, or pick a file and we&#39;ll walk through it.&rdquo; // Stay on this slide for questions. Only if a question calls for it, go on to the backups: code quality and testing, or the pins. If asked how long learning takes: it needs a few full cycles. In the demo it watches them at the junction; on the road it builds them up over repeat trips, and junction memory means a junction only has to be learned once.">
+  <div class="cl">
+    <h1>Thank you</h1>
+    <p class="big">Questions?</p>
+    <p class="muted cl-who">Matthew · Luca · TJ &nbsp;·&nbsp; github.com/matthewb62/traffic-glosa</p>
+  </div>
+  <div class="foot"><span>Backup slides follow, for questions: code quality and testing · hardware and pins</span><span>12</span></div>
+</section>
+
+<!-- A1 · backup for questions: code quality --------------------------- -->
+<section class="slide" data-label="ours|Backup · code structure and quality" data-notes="For code-quality questions (15%). The point: the three hardest-to-test modules contain no FreeRTOS, no GPIO and no clock, so they run on a laptop with just cc and make.">
   <div class="kicker"><span class="dot"></span>Reference · code structure</div>
   <h2>The hard logic runs on a laptop</h2>
   <div class="cq">
@@ -653,11 +748,11 @@ body.notes #notes { display: block; }
       <div class="su green"><span class="mono">test_timing</span><p>min / avg / max, histogram, the miss threshold, drops</p></div>
     </div>
   </div>
-  <div class="foot"><span><span class="mono">test/README.md</span> · one module per job, config in one place</span><span>A6</span></div>
+  <div class="foot"><span><span class="mono">test/README.md</span> · one module per job, config in one place</span><span>A1</span></div>
 </section>
 
-<!-- A7 · pins --------------------------------------------------------- -->
-<section class="slide" data-label="ours|Ours · backup for wiring questions" data-notes="If they ask about wiring. Every pin lives in pins.h, nowhere else. ADC1 only for the LDRs, because ADC2 can't be read while WiFi runs. IO34 is input-only, so the button has an external pull-up.">
+<!-- A2 · backup for questions: pins ----------------------------------- -->
+<section class="slide" data-label="ours|Backup · hardware and pins" data-notes="If they ask about wiring. Every pin lives in pins.h, nowhere else. ADC1 only for the LDRs, because ADC2 can't be read while WiFi runs. IO34 is input-only, so the button has an external pull-up.">
   <div class="kicker"><span class="dot"></span>Reference · hardware and pins</div>
   <h2>Every pin, from <span class="mono" style="font-size:.8em">pins.h</span></h2>
   <div class="grid2 fill" style="gap:40px">
@@ -682,7 +777,7 @@ body.notes #notes { display: block; }
       <tr><td>Timing probe</td><td class="m">2</td><td>Onboard LED, toggles every tick</td></tr>
     </table>
   </div>
-  <div class="foot"><span><span class="mono">junction/main/pins.h</span> · <span class="mono">car/main/pins.h</span></span><span>A7</span></div>
+  <div class="foot"><span><span class="mono">junction/main/pins.h</span> · <span class="mono">car/main/pins.h</span></span><span>A2</span></div>
 </section>
 
 </div></div>
@@ -920,89 +1015,14 @@ function fillEvidence() {
 }
 fillEvidence();
 
-/* priority slide: a tiny preemptive scheduler for core 1 */
+/* priority slide: hover a bar to see why the task sits there */
 (function () {
-  const svg = document.getElementById('gantt'); if (!svg) return;
-  const why = document.getElementById('why');
-  document.querySelectorAll('.ladder .t').forEach(t => {
-    t.addEventListener('mouseenter', () => { why.innerHTML = '<b>' + t.textContent + '</b>: ' + t.dataset.why; });
+  const why = document.getElementById('why'); if (!why) return;
+  document.querySelectorAll('#s-prio .br').forEach(r => {
+    r.addEventListener('mouseenter', () => {
+      why.innerHTML = '<b>' + r.querySelector('.bn').textContent + '</b> <span class="code">' + r.dataset.code + '</span>: ' + r.dataset.why;
+    });
   });
-  const st = { load: false, prio: 10, press: null };
-  const W = 40, DT = 0.02, TICK = 1, X0 = 92, X1 = 748;
-  /* Core 1 only. The button's ISR runs on core 0 (pedestrian.c), so it takes
-   * no time here: a press just makes the pedestrian task ready. */
-  const C = { lights: 1.4, ped: 0.8 };
-  const rows = ['lights', 'pedestrian', 'load', 'idle'];
-  const colour = { lights: 'var(--accent)', pedestrian: 'var(--ink-2)', load: 'var(--amber)', idle: '#2a2b2f' };
-  const x = t => X0 + (t / W) * (X1 - X0);
-  function simulate() {
-    const prio = { lights: st.prio, pedestrian: 8, load: 1, idle: 0 };
-    let lightsLeft = 0, lightsRel = [], starts = [], pedLeft = 0, rr = 0;
-    const seg = []; let cur = null, curStart = 0;
-    for (let i = 0; i < W / DT; i++) {
-      const t = +(i * DT).toFixed(4);
-      if (Math.abs(t % 10) < DT / 2) { lightsRel.push(t); if (lightsLeft > 0) lightsRel.overrun = (lightsRel.overrun || 0) + 1; lightsLeft = C.lights; lightsRel.started = false; }
-      if (st.press !== null && Math.abs(t - st.press) < DT / 2) { pedLeft = C.ped; }
-      let run;
-      {
-        const ready = [];
-        if (lightsLeft > 0) ready.push('lights');
-        if (pedLeft > 0) ready.push('pedestrian');
-        if (st.load) ready.push('load');
-        ready.push('idle');
-        const top = Math.max(...ready.map(r => prio[r]));
-        const tied = ready.filter(r => prio[r] === top);
-        if (tied.length > 1 && Math.abs(t % TICK) < DT / 2) rr++;
-        run = tied[rr % tied.length];
-      }
-      if (run === 'lights') { if (!lightsRel.started) { starts.push({ rel: lightsRel[lightsRel.length - 1], at: t }); lightsRel.started = true; } lightsLeft -= DT; }
-      if (run === 'pedestrian') pedLeft -= DT;
-      if (run !== cur) { if (cur) seg.push([cur, curStart, t]); cur = run; curStart = t; }
-    }
-    seg.push([cur, curStart, W]);
-    let late = 0, missed = 0;
-    lightsRel.forEach(r => {
-      const s0 = starts.find(s => s.rel === r);
-      if (!s0) missed++;
-      else { const d = s0.at - r; late = Math.max(late, d); if (d > 1.0 + 1e-6) missed++; }
-    });
-    return { seg, rel: lightsRel, starts, late, missed };
-  }
-  function draw() {
-    const r = simulate();
-    const rowY = n => 22 + rows.indexOf(n) * 82;
-    let h = '';
-    for (let t = 0; t <= W; t += 10) h += `<line x1="${x(t)}" y1="10" x2="${x(t)}" y2="352" stroke="var(--line-2)"/><text x="${x(t)}" y="378" text-anchor="middle">${t} ms</text>`;
-    rows.forEach(n => h += `<text x="0" y="${rowY(n) + 32}" style="fill:${n === 'lights' ? 'var(--ink)' : 'var(--ink-3)'}">${n}</text><line x1="${X0}" y1="${rowY(n) + 42}" x2="${X1}" y2="${rowY(n) + 54}" stroke="var(--line)"/>`);
-    r.seg.forEach(([n, a, b]) => {
-      const w = Math.max(1.5, x(b) - x(a));
-      h += `<rect x="${x(a)}" y="${rowY(n) + 10}" width="${w}" height="34" rx="4" fill="${colour[n]}"${n === 'idle' ? '' : ''}/>`;
-    });
-    r.rel.forEach(t => {
-      const s0 = r.starts.find(s => s.rel === t);
-      const bad = !s0 || s0.at - t > 1.0 + 1e-6;
-      h += `<path d="M${x(t)} ${rowY('lights') + 2} l-5 -8 h10 z" fill="${bad ? 'var(--red)' : 'var(--ink-2)'}"/>`;
-      if (bad) h += `<text x="${x(t) + 8}" y="${rowY('lights') + 2}" style="fill:var(--red)">miss</text>`;
-    });
-    if (st.press !== null) h += `<text x="${x(st.press) + 6}" y="${rowY('pedestrian') + 6}" style="fill:var(--red)">button (ISR on core 0)</text>`;
-    svg.innerHTML = h;
-    const m = document.getElementById('simMiss');
-    const edge = r.missed === 0 && r.late > 0.9;
-    m.textContent = r.missed ? `${r.missed} of ${r.rel.length} deadlines missed` : edge ? '0 missed, but no margin left' : '0 missed deadlines';
-    m.classList.toggle('bad', r.missed > 0);
-    m.classList.toggle('warn', edge);
-    let note = '';
-    if (st.prio === 0 && st.load) note = 'lights is below the hog, so it never runs';
-    else if (st.prio === 1 && st.load) note = `same priority as the hog: they take turns every 1 ms tick, so lights starts up to ${r.late.toFixed(1)} ms late, the whole 1 ms tolerance`;
-    else if (st.load) note = 'the hog only gets the time lights leaves over';
-    else note = 'triangles mark each 10 ms release';
-    document.getElementById('simNote').textContent = note;
-  }
-  document.getElementById('simLoad').onclick = function () { st.load = !st.load; this.textContent = 'Load: ' + (st.load ? 'on' : 'off'); this.classList.toggle('on', st.load); draw(); };
-  document.getElementById('simBtn').onclick = () => { st.press = st.press === null ? 10.0 : (st.press + 7.3) % 36 + 2; draw(); };
-  const pr = document.getElementById('simPrio');
-  pr.oninput = () => { st.prio = +pr.value; document.getElementById('simPrioV').textContent = pr.value; draw(); };
-  draw();
 })();
 const start = parseInt(location.hash.slice(1), 10);
 slides.forEach(s => s.classList.remove('on'));
