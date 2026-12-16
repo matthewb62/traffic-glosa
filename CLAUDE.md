@@ -5,7 +5,7 @@ This repo is our CS4447 Embedded Systems team project: a traffic light junction 
 Before changing anything, read:
 - `docs/DESIGN.md`: the source of truth for pins, timing rules, protocol, shared types, tasks and priorities.
 - `docs/PROJECT_SPEC.md`: the lecturer's spec and marking scheme.
-- `docs/wiring-guide.html`: how the hardware is physically wired.
+- `docs/traffic-glosa_ wiring.html`: how the hardware is physically wired.
 
 Rules:
 - ESP-IDF v6.1, target `esp32`, C. Drivers are separate components in IDF v6 (`esp_driver_gpio`, not `driver`).

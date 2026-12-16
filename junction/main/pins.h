@@ -2,7 +2,7 @@
  * pins.h -- every GPIO the junction board touches. Nothing outside this file
  * contains a pin number, so moving a wire is a one-line change here.
  *
- * Taken from docs/DESIGN.md section 4 and docs/wiring-guide.html.
+ * Taken from docs/DESIGN.md section 4 and docs/traffic-glosa_ wiring.html.
  *
  * Two lamp wirings, because green LEDs need a higher supply than red/amber:
  *   red, amber:  pin -> 220R -> LED -> GND          ACTIVE HIGH (push-pull)

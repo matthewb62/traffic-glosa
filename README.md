@@ -8,7 +8,7 @@ long until green.
 
 - `docs/DESIGN.md` — the source of truth for pins, timing, protocol and tasks
 - `docs/PROJECT_SPEC.md` — the lecturer's spec and marking scheme
-- `docs/wiring-guide.html` — hole-by-hole wiring
+- `docs/traffic-glosa_ wiring.html` — hole-by-hole wiring
 
 **Build status:** junction and car firmware both build and run on the
 hardware, including the ESP-NOW connected mode and MQTT.

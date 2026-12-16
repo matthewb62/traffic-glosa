@@ -1,7 +1,7 @@
 /*
  * pins.h -- every GPIO the car board touches.
  *
- * From docs/DESIGN.md section 4 and docs/wiring-guide.html. The two LDRs sit
+ * From docs/DESIGN.md section 4 and docs/traffic-glosa_ wiring.html. The two LDRs sit
  * beside the junction's South red and South green lamps, each under a short
  * tube so room light cannot reach it.
  *

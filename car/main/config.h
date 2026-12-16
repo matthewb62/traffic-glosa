@@ -11,7 +11,7 @@
 /* ------------------------------------------------------- what we watch    */
 /*
  * The one constant that says which approach this car is parked on. The two
- * LDRs are physically beside the South lamps (docs/wiring-guide.html), so
+ * LDRs are physically beside the South lamps (docs/traffic-glosa_ wiring.html), so
  * moving the car to another approach is this line plus moving the tubes.
  */
 #define CFG_WATCHED_APPROACH  APP_S

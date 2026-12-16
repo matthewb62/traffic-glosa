@@ -1,6 +1,6 @@
 # CS4447 traffic light project: design (v2)
 
-This is the source of truth for the code: what we're building, why, the hardware as wired, pins, timing rules, protocol, shared types, tasks, the dashboard, and how each part earns marks. The hole-by-hole wiring is in `docs/wiring-guide.html`.
+This is the source of truth for the code: what we're building, why, the hardware as wired, pins, timing rules, protocol, shared types, tasks, the dashboard, and how each part earns marks. The hole-by-hole wiring is in `docs/traffic-glosa_ wiring.html`.
 
 - **Team:** Matthew, Luca, TJ.
 - **Code + submission due:** Wed 16 Dec 2026, 23:59.
@@ -28,7 +28,7 @@ Green Light Optimal Speed Advisory (GLOSA) tells a driver how long until a red l
 | Cloud | Course MQTT broker (mosquitto) + Grafana on the ISE server. Both boards publish telemetry and take commands. Broker `mqtt://alderaan.software-engineering.ie` (port 1883, no login), team `glosa` |
 | ESP-NOW | Junction → car broadcast of the current phase and time-to-green for every approach (connected mode) |
 
-## 3. Hardware as wired (see `docs/wiring-guide.html`)
+## 3. Hardware as wired (see `docs/traffic-glosa_ wiring.html`)
 
 - Three 60-column breadboards are clipped into one square: **board T** (north), **board M** (the crossroads), **board B** (south). Rails run in + − + − order. Each board's **top − rail is GND** and **top + rail is 3V3**. The **bottom + rail is a 5 V bus** fed from the junction's VCC pin, used only by the junction's green lamps. Rails are split mid-board and bridged.
 - Both FireBeetles are **plugged into the breadboards** across the channel at columns 43–60, with USB pointing east: the junction ESP32 on board T, the car ESP32 on board B.
@@ -337,7 +337,7 @@ traffic-glosa/
 ├── host/                      server.py  fake_device.py  static/ (index.html, app.js, style.css)  requirements.txt
 ├── tools/                     package_submission.py (the two submission zips, via git archive)
 ├── presentation/              interview slides (index.html, glosa-slides.pdf), video, PRESENTING.md
-└── docs/                      DESIGN.md  PROJECT_SPEC.md  wiring-guide.html
+└── docs/                      DESIGN.md  PROJECT_SPEC.md  traffic-glosa_ wiring.html
                                CODE_WALKTHROUGH.md  RESOURCES.md (incl. timing capture)
 ```
 
